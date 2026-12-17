@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Archive, CopyPlus, Download, ExternalLink, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { L, t } from '@shared/i18n'
 import type { Distribution } from '@shared/types'
 import { computeDistributionStatus, formatRelativeTime } from '@shared/validation'
 import { PlatformIcon } from '@renderer/components/PlatformIcon'
@@ -19,6 +20,7 @@ export function LibraryView() {
     pushToast,
   } = useApp()
 
+  const lang = config.language
   const [filter, setFilter] = useState<FilterKind>('all')
   const [platformFilter, setPlatformFilter] = useState('all')
   const [search, setSearch] = useState('')
@@ -34,12 +36,12 @@ export function LibraryView() {
         if (filter !== 'all' && computeDistributionStatus(d) !== filter) return false
       }
 
-      if (platformFilter !== 'all' && !d.targets.some((t) => t.accountId === platformFilter)) {
+      if (platformFilter !== 'all' && !d.targets.some((x) => x.accountId === platformFilter)) {
         return false
       }
 
       if (!q) return true
-      const hay = `${d.title} ${d.body} ${d.tags.join(' ')} ${d.targets.map((t) => t.accountSnapshot.displayName).join(' ')}`.toLowerCase()
+      const hay = `${d.title} ${d.body} ${d.tags.join(' ')} ${d.targets.map((x) => x.accountSnapshot.displayName).join(' ')}`.toLowerCase()
       return hay.includes(q)
     })
 
@@ -54,12 +56,12 @@ export function LibraryView() {
     const copy: Distribution = {
       ...item,
       id: `dist-${crypto.randomUUID()}`,
-      title: `${item.title}（副本）`,
+      title: `${item.title} (${L(lang, '副本', 'Copy')})`,
       archived: false,
       createdAt: now,
       updatedAt: now,
-      targets: item.targets.map((t) => ({
-        ...t,
+      targets: item.targets.map((x) => ({
+        ...x,
         status: 'pending',
         publishedAt: undefined,
         publishedUrl: undefined,
@@ -67,23 +69,28 @@ export function LibraryView() {
     }
     const ok = await saveDistribution(copy)
     if (ok) {
-      pushToast({ message: '已复制为新分发任务', tone: 'success' })
+      pushToast({ message: L(lang, '已复制为新分发任务', 'Duplicated as new dispatch'), tone: 'success' })
       setSelectedDistributionId(copy.id)
       setActiveView('dispatch')
     }
   }
 
   const isMac = appInfo?.platform === 'macos'
+  const isWin = appInfo?.platform === 'windows'
 
   return (
     <div className="flex-1 h-full flex flex-col min-w-0 bg-[var(--bg-canvas)]">
-      <header className={`app-drag px-6 pb-4 border-b border-[var(--border)] bg-[var(--bg-surface)] ${isMac ? 'pt-7' : 'pt-4'}`}>
+      <header className={`app-drag px-6 pb-4 border-b border-[var(--border)] bg-[var(--bg-surface)] ${isMac ? 'pt-7' : isWin ? 'pt-10' : 'pt-4'}`}>
         <div className="flex items-center justify-between gap-4 app-no-drag mb-3">
           <div>
-            <h1 className="text-base font-semibold text-[var(--ink)]">内容库</h1>
-            <p className="text-xs text-[var(--ink-muted)] mt-0.5">检索全部已发、待发和归档稿件，支持复制复用或导出归档。</p>
+            <h1 className="text-base font-semibold text-[var(--ink)]">{t(lang, 'navLibrary')}</h1>
+            <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+              {L(lang, '检索全部已发、待发和归档稿件，支持复制复用或导出归档。', 'Search active, completed, and archived dispatches.')}
+            </p>
           </div>
-          <span className="text-xs text-[var(--ink-faint)] tabular-nums">共 {distributions.length} 篇</span>
+          <span className="text-xs text-[var(--ink-faint)] tabular-nums">
+            {L(lang, `共 ${distributions.length} 篇`, `${distributions.length} total`)}
+          </span>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap app-no-drag">
@@ -93,7 +100,7 @@ export function LibraryView() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜索标题、正文、标签或平台…"
+              placeholder={t(lang, 'searchPlaceholder')}
               className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs text-[var(--ink)]"
             />
           </div>
@@ -101,11 +108,11 @@ export function LibraryView() {
           <div className="flex items-center gap-1 p-1 rounded-lg bg-[var(--bg-subtle)] text-xs">
             {(
               [
-                ['all', '全部'],
-                ['pending', '待分发'],
-                ['progress', '进行中'],
-                ['complete', '已完成'],
-                ['archived', '已归档'],
+                ['all', L(lang, '全部', 'All')],
+                ['pending', t(lang, 'tabPending')],
+                ['progress', t(lang, 'tabProgress')],
+                ['complete', t(lang, 'tabComplete')],
+                ['archived', L(lang, '已归档', 'Archived')],
               ] as Array<[FilterKind, string]>
             ).map(([id, label]) => (
               <button
@@ -122,12 +129,12 @@ export function LibraryView() {
           </div>
 
           <select
-            aria-label="按平台筛选"
+            aria-label={L(lang, '按平台筛选', 'Filter by platform')}
             value={platformFilter}
             onChange={(e) => setPlatformFilter(e.target.value)}
             className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs text-[var(--ink)]"
           >
-            <option value="all">全部平台</option>
+            <option value="all">{L(lang, '全部平台', 'All platforms')}</option>
             {config.accounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
                 {acc.displayName}
@@ -136,25 +143,27 @@ export function LibraryView() {
           </select>
 
           <select
-            aria-label="排序方式"
+            aria-label={L(lang, '排序方式', 'Sort by')}
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'updated' | 'created')}
             className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs text-[var(--ink)]"
           >
-            <option value="updated">最近更新</option>
-            <option value="created">最近创建</option>
+            <option value="updated">{L(lang, '最近更新', 'Recently updated')}</option>
+            <option value="created">{L(lang, '最近创建', 'Recently created')}</option>
           </select>
         </div>
       </header>
 
       <div className="flex-1 overflow-y-auto p-6">
         {filtered.length === 0 ? (
-          <div className="py-16 text-center text-xs text-[var(--ink-faint)]">没有符合条件的内容记录</div>
+          <div className="py-16 text-center text-xs text-[var(--ink-faint)]">
+            {L(lang, '没有符合条件的内容记录', 'No matching dispatches')}
+          </div>
         ) : (
           <div className="space-y-2.5 max-w-5xl mx-auto">
             {filtered.map((item) => {
               const status = computeDistributionStatus(item)
-              const publishedCount = item.targets.filter((t) => t.status === 'published').length
+              const publishedCount = item.targets.filter((x) => x.status === 'published').length
               return (
                 <div
                   key={item.id}
@@ -183,24 +192,24 @@ export function LibraryView() {
                           }`}
                         >
                           {item.archived
-                            ? '已归档'
+                            ? L(lang, '已归档', 'Archived')
                             : status === 'complete'
-                              ? '已完成'
+                              ? t(lang, 'tabComplete')
                               : status === 'progress'
-                                ? '进行中'
-                                : '待分发'}
+                                ? t(lang, 'tabProgress')
+                                : t(lang, 'tabPending')}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 mt-1.5 text-[11px] text-[var(--ink-faint)]">
                         <div className="flex items-center gap-1">
-                          {item.targets.slice(0, 6).map((t) => (
-                            <PlatformIcon key={t.accountId} presetId={t.accountSnapshot.platformPresetId} size={15} />
+                          {item.targets.slice(0, 6).map((x) => (
+                            <PlatformIcon key={x.accountId} presetId={x.accountSnapshot.platformPresetId} size={15} />
                           ))}
                         </div>
                         <span className="tabular-nums">
-                          {publishedCount}/{item.targets.length} 平台
+                          {publishedCount}/{item.targets.length} {L(lang, '平台', 'targets')}
                         </span>
-                        <span>更新于 {formatRelativeTime(item.updatedAt, config.language)}</span>
+                        <span>{formatRelativeTime(item.updatedAt, lang)}</span>
                       </div>
                     </div>
                   </div>
@@ -216,14 +225,14 @@ export function LibraryView() {
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--border)] text-xs font-medium text-[var(--ink)]"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
-                        <span>打开</span>
+                        <span>{L(lang, '打开', 'Open')}</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => void duplicateAsNew(item)}
                       className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
-                      title="复制为新分发"
+                      title={L(lang, '复制为新分发', 'Duplicate')}
                     >
                       <CopyPlus className="w-3.5 h-3.5" />
                     </button>
@@ -231,7 +240,7 @@ export function LibraryView() {
                       type="button"
                       onClick={() => void window.creatorDock.exportDistributionMarkdown(item)}
                       className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
-                      title="导出 Markdown"
+                      title={t(lang, 'exportMarkdown')}
                     >
                       <Download className="w-3.5 h-3.5" />
                     </button>
@@ -239,7 +248,7 @@ export function LibraryView() {
                       type="button"
                       onClick={() => void saveDistribution({ ...item, archived: !item.archived, updatedAt: new Date().toISOString() })}
                       className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
-                      title={item.archived ? '恢复到工作台' : '归档'}
+                      title={item.archived ? t(lang, 'unarchive') : t(lang, 'archive')}
                     >
                       {item.archived ? <RotateCcw className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
                     </button>
@@ -247,7 +256,7 @@ export function LibraryView() {
                       type="button"
                       onClick={() => void deleteDistribution(item.id)}
                       className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--danger-soft)] text-[var(--ink-muted)] hover:text-[var(--danger)]"
-                      title="彻底删除"
+                      title={t(lang, 'delete')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

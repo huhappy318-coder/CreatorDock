@@ -1,9 +1,11 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import type { OrphanCleanupResult, StorageStats } from '@shared/types'
 import { isSafeMediaId } from '@shared/validation'
 
 const MAX_MEDIA_BYTES = 15 * 1024 * 1024
+const DEFAULT_BACKUP_MIN_INTERVAL_MS = 60_000
 
 export interface ReadResult<T> {
   data: T
@@ -14,10 +16,12 @@ export interface ReadResult<T> {
 export class StorageManager {
   public readonly dataDir: string
   public readonly mediaDir: string
+  private readonly defaultBackupMinIntervalMs: number
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, defaultBackupMinIntervalMs = DEFAULT_BACKUP_MIN_INTERVAL_MS) {
     this.dataDir = dataDir
     this.mediaDir = path.join(dataDir, 'media')
+    this.defaultBackupMinIntervalMs = defaultBackupMinIntervalMs
     fs.mkdirSync(this.dataDir, { recursive: true })
     fs.mkdirSync(this.mediaDir, { recursive: true })
   }
@@ -51,7 +55,6 @@ export class StorageManager {
       return { data: primary, recovered: false }
     }
 
-    // Preserve corrupt file for user recovery before trying backups
     const corruptCopy = path.join(this.dataDir, `${filename}.corrupt.${Date.now()}`)
     try {
       fs.copyFileSync(target, corruptCopy)
@@ -64,7 +67,7 @@ export class StorageManager {
       if (fs.existsSync(bak)) {
         const recovered = tryParse(bak)
         if (recovered !== null) {
-          this.writeAtomicJson(filename, recovered)
+          this.writeAtomicJson(filename, recovered, { backupMinIntervalMs: 0 })
           return {
             data: recovered,
             recovered: true,
@@ -81,20 +84,29 @@ export class StorageManager {
     }
   }
 
-  public writeAtomicJson(filename: string, data: unknown): void {
+  public writeAtomicJson(
+    filename: string,
+    data: unknown,
+    options?: { backupMinIntervalMs?: number },
+  ): void {
     const target = this.filePath(filename)
     const serialized = JSON.stringify(data, null, 2)
+    const minInterval = options?.backupMinIntervalMs ?? this.defaultBackupMinIntervalMs
 
-    // Rotate .bak.1 .. .bak.3 if target already exists and is valid JSON
+    // Rotate .bak.1 .. .bak.3 if target already exists, is valid JSON, and throttle window elapsed
     if (fs.existsSync(target)) {
       try {
-        JSON.parse(fs.readFileSync(target, 'utf8'))
-        const bak3 = `${target}.bak.3`
-        const bak2 = `${target}.bak.2`
         const bak1 = `${target}.bak.1`
-        if (fs.existsSync(bak2)) fs.copyFileSync(bak2, bak3)
-        if (fs.existsSync(bak1)) fs.copyFileSync(bak1, bak2)
-        fs.copyFileSync(target, bak1)
+        const shouldRotate =
+          !fs.existsSync(bak1) || minInterval <= 0 || Date.now() - fs.statSync(bak1).mtimeMs >= minInterval
+        if (shouldRotate) {
+          JSON.parse(fs.readFileSync(target, 'utf8'))
+          const bak3 = `${target}.bak.3`
+          const bak2 = `${target}.bak.2`
+          if (fs.existsSync(bak2)) fs.copyFileSync(bak2, bak3)
+          if (fs.existsSync(bak1)) fs.copyFileSync(bak1, bak2)
+          fs.copyFileSync(target, bak1)
+        }
       } catch {
         // Do not overwrite good backups with a corrupt file
       }
@@ -148,6 +160,46 @@ export class StorageManager {
   public listMediaIds(): string[] {
     if (!fs.existsSync(this.mediaDir)) return []
     return fs.readdirSync(this.mediaDir).filter((name) => isSafeMediaId(name))
+  }
+
+  public getStorageStats(): StorageStats {
+    let totalBytes = 0
+    if (fs.existsSync(this.dataDir)) {
+      for (const entry of fs.readdirSync(this.dataDir, { withFileTypes: true })) {
+        if (entry.isFile()) {
+          totalBytes += fs.statSync(path.join(this.dataDir, entry.name)).size
+        }
+      }
+    }
+
+    let mediaBytes = 0
+    const mediaIds = this.listMediaIds()
+    for (const id of mediaIds) {
+      const p = this.readMediaPath(id)
+      if (p) mediaBytes += fs.statSync(p).size
+    }
+
+    return {
+      totalBytes: totalBytes + mediaBytes,
+      mediaBytes,
+      mediaCount: mediaIds.length,
+      dataDir: this.dataDir,
+    }
+  }
+
+  public cleanupOrphanMedia(referencedIds: Set<string>): OrphanCleanupResult {
+    let removedCount = 0
+    let freedBytes = 0
+    for (const id of this.listMediaIds()) {
+      if (referencedIds.has(id)) continue
+      const p = this.readMediaPath(id)
+      if (p) {
+        freedBytes += fs.statSync(p).size
+        fs.unlinkSync(p)
+        removedCount += 1
+      }
+    }
+    return { removedCount, freedBytes }
   }
 }
 

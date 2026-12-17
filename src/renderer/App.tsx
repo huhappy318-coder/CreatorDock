@@ -1,6 +1,7 @@
 import { CommandPalette } from '@renderer/components/CommandPalette'
 import { CompanionView } from '@renderer/components/CompanionView'
 import { ContentEditorModal } from '@renderer/components/ContentEditorModal'
+import { ErrorBoundary } from '@renderer/components/ErrorBoundary'
 import { Sidebar } from '@renderer/components/Sidebar'
 import { ToastContainer } from '@renderer/components/Toast'
 import { AppProvider, useApp } from '@renderer/store/useAppStore'
@@ -12,12 +13,12 @@ import { PlatformsView } from '@renderer/views/PlatformsView'
 import { SettingsView } from '@renderer/views/SettingsView'
 
 function AppShell() {
-  const { ready, windowMode, activeView } = useApp()
+  const { ready, windowMode, activeView, config } = useApp()
 
   if (!ready) {
     return (
       <div className="h-full flex items-center justify-center bg-[var(--bg-canvas)] text-xs text-[var(--ink-muted)]">
-        正在加载 CreatorDock 工作台…
+        {config.language === 'en' ? 'Loading CreatorDock workspace…' : '正在加载 CreatorDock 工作台…'}
       </div>
     )
   }
@@ -49,8 +50,10 @@ function AppShell() {
 
 export function App() {
   return (
-    <AppProvider>
-      <AppShell />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <AppShell />
+      </AppProvider>
+    </ErrorBoundary>
   )
 }

@@ -5,13 +5,17 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
+  FileCode2,
   Image as ImageIcon,
   Maximize2,
+  PanelLeft,
+  PanelRight,
   Plus,
   SkipForward,
   Sparkles,
   Tag,
 } from 'lucide-react'
+import { formatBrowserLabel, L } from '@shared/i18n'
 import { markdownToPlainText } from '@shared/markdown'
 import { computeDistributionStatus, validatePublishedUrl } from '@shared/validation'
 import { useApp } from '@renderer/store/useAppStore'
@@ -20,11 +24,14 @@ import { PlatformIcon } from './PlatformIcon'
 export function CompanionView() {
   const {
     appInfo,
+    config,
     distributions,
+    detectedBrowsers,
     selectedDistributionId,
     setSelectedDistributionId,
     restoreNormalWindow,
     openNewDistributionEditor,
+    updateConfig,
     saveDistribution,
     launchAccount,
     copyText,
@@ -33,6 +40,7 @@ export function CompanionView() {
     pushToast,
   } = useApp()
 
+  const lang = config.language
   const activeDists = distributions.filter(
     (d) => !d.archived && computeDistributionStatus(d) !== 'complete',
   )
@@ -66,13 +74,23 @@ export function CompanionView() {
     setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1400)
   }
 
+  const toggleEdge = async () => {
+    const nextEdge = config.companionEdge === 'left' ? 'right' : 'left'
+    await updateConfig({ ...config, companionEdge: nextEdge })
+    await window.creatorDock.setWindowMode('companion', nextEdge)
+  }
+
   const isMac = appInfo?.platform === 'macos'
+  const isWin = appInfo?.platform === 'windows'
+  const headerPadding = isMac ? 'pt-9 pb-2.5' : isWin ? 'pt-10 pb-2.5' : 'py-2.5'
 
   if (!currentDist || !target) {
     return (
-      <div className="h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
-        <header className={`app-drag flex items-center justify-between px-3.5 border-b border-[var(--border)] bg-[var(--bg-rail)] ${isMac ? 'pt-9 pb-2.5' : 'py-2.5'}`}>
-          <span className="text-xs font-semibold text-[var(--ink-muted)] app-no-drag">CreatorDock · 悬浮伴侣</span>
+      <div className="h-full w-full flex flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <header className={`app-drag flex items-center justify-between px-3.5 border-b border-[var(--border)] bg-[var(--bg-rail)] ${headerPadding}`}>
+          <span className="text-xs font-semibold text-[var(--ink-muted)] app-no-drag">
+            {L(lang, 'CreatorDock · 悬浮伴侣', 'CreatorDock · Companion')}
+          </span>
           <button
             type="button"
             data-testid="companion-restore"
@@ -80,12 +98,14 @@ export function CompanionView() {
             className="app-no-drag inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--bg-surface)] border border-[var(--border)] hover:bg-[var(--bg-subtle)]"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            <span>还原</span>
+            <span>{L(lang, '还原', 'Restore')}</span>
           </button>
         </header>
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-          <p className="text-sm font-medium mb-1">暂无待分发内容</p>
-          <p className="text-xs text-[var(--ink-muted)] mb-4">还原窗口或新建一份分发内容即可开始。</p>
+          <p className="text-sm font-medium mb-1">{L(lang, '暂无待分发内容', 'No active dispatches')}</p>
+          <p className="text-xs text-[var(--ink-muted)] mb-4">
+            {L(lang, '还原窗口或新建一份分发内容即可开始。', 'Restore the window or create a new dispatch to begin.')}
+          </p>
           <button
             type="button"
             onClick={async () => {
@@ -95,7 +115,7 @@ export function CompanionView() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>新建内容</span>
+            <span>{L(lang, '新建内容', 'New Content')}</span>
           </button>
         </div>
       </div>
@@ -107,7 +127,7 @@ export function CompanionView() {
 
   const updateTargetStatus = async (status: 'published' | 'pending' | 'skipped', advance: boolean) => {
     if (status === 'published' && !validatePublishedUrl(urlDraft)) {
-      setUrlError('请输入有效的 HTTP(S) 链接或留空')
+      setUrlError(L(lang, '请输入有效的 HTTP(S) 链接或留空', 'Enter a valid HTTP(S) URL or leave empty'))
       return
     }
     const previous = currentDist
@@ -126,7 +146,7 @@ export function CompanionView() {
 
     if (status === 'published') {
       pushToast({
-        message: `已标记「${target.accountSnapshot.displayName}」为已发布`,
+        message: L(lang, `已标记「${target.accountSnapshot.displayName}」为已发布`, `Marked "${target.accountSnapshot.displayName}" published`),
         tone: 'success',
         onUndo: () => void saveDistribution(previous),
       })
@@ -144,11 +164,11 @@ export function CompanionView() {
   }
 
   return (
-    <div data-testid="companion-view" className="h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
+    <div data-testid="companion-view" className="h-full w-full flex flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
       {/* Header */}
-      <header className={`app-drag flex items-center justify-between gap-2 px-3.5 border-b border-[var(--border)] bg-[var(--bg-rail)] ${isMac ? 'pt-9 pb-2.5' : 'py-2.5'}`}>
+      <header className={`app-drag flex items-center justify-between gap-1.5 px-3.5 border-b border-[var(--border)] bg-[var(--bg-rail)] ${headerPadding}`}>
         <select
-          aria-label="选择分发任务"
+          aria-label={L(lang, '选择分发任务', 'Select dispatch')}
           value={currentDist.id}
           onChange={(e) => setSelectedDistributionId(e.target.value)}
           className="app-no-drag flex-1 min-w-0 px-2 py-1 rounded-md text-xs font-medium bg-[var(--bg-surface)] border border-[var(--border)] text-[var(--ink)] truncate"
@@ -164,20 +184,30 @@ export function CompanionView() {
 
         <button
           type="button"
+          data-testid="companion-toggle-edge"
+          onClick={() => void toggleEdge()}
+          className="app-no-drag shrink-0 p-1.5 rounded-md bg-[var(--bg-surface)] border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
+          title={config.companionEdge === 'left' ? L(lang, '停靠到屏幕右侧', 'Dock right') : L(lang, '停靠到屏幕左侧', 'Dock left')}
+        >
+          {config.companionEdge === 'left' ? <PanelRight className="w-3.5 h-3.5" /> : <PanelLeft className="w-3.5 h-3.5" />}
+        </button>
+
+        <button
+          type="button"
           data-testid="companion-restore"
           onClick={() => void restoreNormalWindow()}
           className="app-no-drag shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--bg-surface)] border border-[var(--border)] hover:bg-[var(--bg-subtle)]"
         >
           <Maximize2 className="w-3.5 h-3.5" />
-          <span>还原</span>
+          <span>{L(lang, '还原', 'Restore')}</span>
         </button>
       </header>
 
       {/* Progress & Platform Switcher */}
       <div className="px-3.5 py-2.5 border-b border-[var(--border)] bg-[var(--bg-surface)]">
         <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)] mb-1.5">
-          <span className="tabular-nums">平台 {targetIndex + 1} / {totalCount}</span>
-          <span className="tabular-nums">已完成 {publishedCount} / {totalCount}</span>
+          <span className="tabular-nums">{L(lang, `平台 ${targetIndex + 1} / ${totalCount}`, `Target ${targetIndex + 1} / ${totalCount}`)}</span>
+          <span className="tabular-nums">{L(lang, `已完成 ${publishedCount} / ${totalCount}`, `Done ${publishedCount} / ${totalCount}`)}</span>
         </div>
         <div className="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden mb-2.5">
           <div
@@ -192,7 +222,7 @@ export function CompanionView() {
             disabled={targetIndex <= 0}
             onClick={() => setTargetIndex((i) => Math.max(0, i - 1))}
             className="p-1.5 rounded-lg border border-[var(--border)] disabled:opacity-35 hover:bg-[var(--bg-subtle)]"
-            aria-label="上一个平台"
+            aria-label={L(lang, '上一个平台', 'Previous platform')}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -201,14 +231,17 @@ export function CompanionView() {
             <div className="min-w-0 flex-1">
               <div className="text-xs font-semibold truncate">{target.accountSnapshot.displayName}</div>
               <div className="text-[10px] text-[var(--ink-faint)] truncate">
-                {target.accountSnapshot.browserTarget === 'default'
-                  ? '系统默认浏览器'
-                  : `${target.accountSnapshot.browserTarget}${target.accountSnapshot.profileDirectoryName ? ` · ${target.accountSnapshot.profileDirectoryName}` : ''}`}
+                {formatBrowserLabel(
+                  target.accountSnapshot.browserTarget,
+                  target.accountSnapshot.profileDirectoryName,
+                  detectedBrowsers,
+                  lang,
+                )}
               </div>
             </div>
             {target.status === 'published' && (
               <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--success-soft)] text-[var(--success)]">
-                已发
+                {L(lang, '已发', 'Done')}
               </span>
             )}
           </div>
@@ -217,7 +250,7 @@ export function CompanionView() {
             disabled={targetIndex >= totalCount - 1}
             onClick={() => setTargetIndex((i) => Math.min(totalCount - 1, i + 1))}
             className="p-1.5 rounded-lg border border-[var(--border)] disabled:opacity-35 hover:bg-[var(--bg-subtle)]"
-            aria-label="下一个平台"
+            aria-label={L(lang, '下一个平台', 'Next platform')}
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -226,38 +259,44 @@ export function CompanionView() {
 
       {/* Tactile Action Area */}
       <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+        {target.note && (
+          <div className="px-3 py-2 rounded-lg bg-[var(--accent-soft)]/70 text-[11px] text-[var(--accent)] font-medium">
+            {L(lang, '备注：', 'Note: ')}{target.note}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => void launchAccount(target.accountSnapshot, target.title)}
           className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-semibold transition-colors shadow-xs"
         >
           <ExternalLink className="w-4 h-4" />
-          <span>打开 {target.accountSnapshot.displayName} 后台</span>
+          <span>{L(lang, `打开 ${target.accountSnapshot.displayName} 后台`, `Open ${target.accountSnapshot.displayName}`)}</span>
         </button>
 
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={async () => {
-              await copyText(target.title, '标题')
+              await copyText(target.title, L(lang, '标题', 'Title'))
               flashCopied('title')
             }}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium transition-colors"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium transition-colors"
           >
             {copiedKey === 'title' ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <Copy className="w-3.5 h-3.5 text-[var(--ink-muted)]" />}
-            <span>{copiedKey === 'title' ? '已复制标题' : '复制标题'}</span>
+            <span>{copiedKey === 'title' ? L(lang, '已复制标题', 'Copied Title') : L(lang, '复制标题', 'Copy Title')}</span>
           </button>
 
           <button
             type="button"
             onClick={async () => {
-              await copyText(markdownToPlainText(target.body), '纯文本正文')
+              await copyText(markdownToPlainText(target.body), L(lang, '纯文本正文', 'Plain text'))
               flashCopied('plain')
             }}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium transition-colors"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium transition-colors"
           >
             {copiedKey === 'plain' ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <Copy className="w-3.5 h-3.5 text-[var(--ink-muted)]" />}
-            <span>{copiedKey === 'plain' ? '已复制纯文本' : '复制纯文本'}</span>
+            <span>{copiedKey === 'plain' ? L(lang, '已复制纯文本', 'Copied Plain') : L(lang, '复制纯文本', 'Copy Plain')}</span>
           </button>
 
           <button
@@ -266,31 +305,47 @@ export function CompanionView() {
               await copyRichMarkdown(target.body)
               flashCopied('rich')
             }}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium transition-colors"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium transition-colors"
           >
             {copiedKey === 'rich' ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />}
-            <span>{copiedKey === 'rich' ? '已复制富文本' : '复制富文本'}</span>
+            <span>{copiedKey === 'rich' ? L(lang, '已复制富文本', 'Copied Rich') : L(lang, '复制富文本', 'Copy Rich')}</span>
           </button>
 
           <button
             type="button"
-            disabled={target.tags.length === 0}
             onClick={async () => {
-              await copyText(target.tags.map((t) => `#${t}`).join(' '), '标签')
-              flashCopied('tags')
+              await copyText(target.body, 'Markdown')
+              flashCopied('md')
             }}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 text-xs font-medium transition-colors"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium transition-colors"
           >
-            {copiedKey === 'tags' ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <Tag className="w-3.5 h-3.5 text-[var(--ink-muted)]" />}
-            <span>{copiedKey === 'tags' ? '已复制标签' : `复制标签 (${target.tags.length})`}</span>
+            {copiedKey === 'md' ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <FileCode2 className="w-3.5 h-3.5 text-[var(--ink-muted)]" />}
+            <span>{copiedKey === 'md' ? L(lang, '已复制 MD', 'Copied MD') : L(lang, '复制 Markdown', 'Copy MD')}</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          disabled={target.tags.length === 0}
+          onClick={async () => {
+            await copyText(target.tags.map((t) => `#${t}`).join(' '), L(lang, '标签', 'Tags'))
+            flashCopied('tags')
+          }}
+          className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 text-xs font-medium transition-colors"
+        >
+          {copiedKey === 'tags' ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <Tag className="w-3.5 h-3.5 text-[var(--ink-muted)]" />}
+          <span>
+            {copiedKey === 'tags'
+              ? L(lang, '已复制标签', 'Copied Tags')
+              : L(lang, `复制标签 (${target.tags.length})`, `Copy Tags (${target.tags.length})`)}
+          </span>
+        </button>
 
         {currentDist.coverMediaId && (
           <div className="flex items-center gap-3 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)]">
             <img
               src={`cd-media://${currentDist.coverMediaId}`}
-              alt="封面预览"
+              alt={L(lang, '封面预览', 'Cover preview')}
               className="w-12 h-12 rounded-lg object-cover border border-[var(--border)] shrink-0"
             />
             <button
@@ -302,7 +357,7 @@ export function CompanionView() {
               className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--border)] text-xs font-medium transition-colors"
             >
               {copiedKey === 'cover' ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <ImageIcon className="w-3.5 h-3.5" />}
-              <span>{copiedKey === 'cover' ? '图片已复制' : '复制封面图'}</span>
+              <span>{copiedKey === 'cover' ? L(lang, '图片已复制', 'Image Copied') : L(lang, '复制封面图', 'Copy Cover')}</span>
             </button>
           </div>
         )}
@@ -314,7 +369,9 @@ export function CompanionView() {
             className="w-full flex items-center justify-between text-xs font-medium text-[var(--ink-muted)]"
           >
             <span className="truncate pr-2">{target.title}</span>
-            <span className="shrink-0 text-[var(--accent)]">{showPreview ? '收起' : '展开正文'}</span>
+            <span className="shrink-0 text-[var(--accent)]">
+              {showPreview ? L(lang, '收起', 'Hide') : L(lang, '展开正文', 'Preview')}
+            </span>
           </button>
           {showPreview && (
             <pre className="mt-2 pt-2 border-t border-[var(--border)] text-xs text-[var(--ink-muted)] whitespace-pre-wrap font-sans max-h-48 overflow-y-auto selectable">
@@ -333,7 +390,7 @@ export function CompanionView() {
             setUrlDraft(e.target.value)
             setUrlError('')
           }}
-          placeholder="可选：粘贴已发布链接 (https://...)"
+          placeholder={L(lang, '可选：粘贴已发布链接 (https://...)', 'Optional: published URL (https://...)')}
           className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)]"
         />
         {urlError && <p className="text-[11px] text-[var(--danger)]">{urlError}</p>}
@@ -345,7 +402,7 @@ export function CompanionView() {
               onClick={() => void updateTargetStatus('pending', false)}
               className="flex-1 py-2 px-3 rounded-lg border border-[var(--success)] bg-[var(--success-soft)] text-[var(--success)] text-xs font-semibold"
             >
-              已发布 · 撤销
+              {L(lang, '已发布 · 撤销', 'Published · Undo')}
             </button>
           ) : (
             <button
@@ -353,7 +410,7 @@ export function CompanionView() {
               onClick={() => void updateTargetStatus('published', true)}
               className="flex-1 py-2 px-3 rounded-lg bg-[var(--success)] hover:opacity-90 text-white text-xs font-semibold"
             >
-              标记已发布并下一个 →
+              {L(lang, '标记已发布并下一个 →', 'Publish & Next →')}
             </button>
           )}
 
@@ -361,7 +418,7 @@ export function CompanionView() {
             type="button"
             onClick={() => void updateTargetStatus(target.status === 'skipped' ? 'pending' : 'skipped', true)}
             className="p-2 rounded-lg border border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] text-xs"
-            title="跳过此平台"
+            title={L(lang, '跳过此平台', 'Skip target')}
           >
             <SkipForward className="w-4 h-4" />
           </button>

@@ -1,8 +1,9 @@
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react'
+import { L } from '@shared/i18n'
 import { useApp } from '@renderer/store/useAppStore'
 
 export function ToastContainer() {
-  const { toasts, dismissToast, windowMode } = useApp()
+  const { toasts, dismissToast, windowMode, config } = useApp()
 
   if (toasts.length === 0) return null
 
@@ -46,14 +47,14 @@ export function ToastContainer() {
                 }}
                 className="text-xs font-medium text-[var(--accent)] hover:underline shrink-0 px-1"
               >
-                {toast.undoLabel ?? '撤销'}
+                {toast.undoLabel ?? L(config.language, '撤销', 'Undo')}
               </button>
             )}
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
               className="p-0.5 text-[var(--ink-faint)] hover:text-[var(--ink)]"
-              aria-label="关闭通知"
+              aria-label={L(config.language, '关闭通知', 'Dismiss')}
             >
               <X className="w-3.5 h-3.5" />
             </button>

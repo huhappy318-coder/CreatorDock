@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, Moon, PanelRightClose, Plus, Search, Sun } from 'lucide-react'
+import { formatBrowserLabel, L, t } from '@shared/i18n'
 import { useApp, type NavView } from '@renderer/store/useAppStore'
 import { PlatformIcon } from './PlatformIcon'
 
@@ -18,6 +19,7 @@ export function CommandPalette() {
     setCommandPaletteOpen,
     config,
     distributions,
+    detectedBrowsers,
     setActiveView,
     setSelectedDistributionId,
     openNewDistributionEditor,
@@ -27,6 +29,7 @@ export function CommandPalette() {
     isDark,
   } = useApp()
 
+  const lang = config.language
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -41,11 +44,16 @@ export function CommandPalette() {
 
   const items = useMemo<PaletteItem[]>(() => {
     const close = () => setCommandPaletteOpen(false)
+    const navGroup = L(lang, '页面导航', 'Navigation')
+    const actGroup = L(lang, '常用操作', 'Actions')
+    const accGroup = L(lang, '快速打开平台后台', 'Open Studio')
+    const distGroup = L(lang, '分发任务', 'Dispatches')
+
     const list: PaletteItem[] = [
       {
         id: 'act-new',
-        group: '常用操作',
-        label: '新建分发内容',
+        group: actGroup,
+        label: t(lang, 'newContent'),
         hint: '⌘N / Ctrl+N',
         onSelect: () => {
           close()
@@ -54,8 +62,8 @@ export function CommandPalette() {
       },
       {
         id: 'act-companion',
-        group: '常用操作',
-        label: '切换悬浮伴侣模式',
+        group: actGroup,
+        label: L(lang, '切换悬浮伴侣模式', 'Toggle Companion Mode'),
         hint: '⌘⇧D / Ctrl+Shift+D',
         onSelect: () => {
           close()
@@ -64,8 +72,8 @@ export function CommandPalette() {
       },
       {
         id: 'act-theme',
-        group: '常用操作',
-        label: isDark ? '切换为浅色主题' : '切换为深色主题',
+        group: actGroup,
+        label: isDark ? L(lang, '切换为浅色主题', 'Switch to Light Mode') : L(lang, '切换为深色主题', 'Switch to Dark Mode'),
         onSelect: () => {
           close()
           void updateConfig({ ...config, theme: isDark ? 'light' : 'dark' })
@@ -73,19 +81,19 @@ export function CommandPalette() {
       },
       ...(['dispatch', 'library', 'ai', 'cover', 'platforms', 'settings'] as NavView[]).map((view) => ({
         id: `nav-${view}`,
-        group: '页面导航',
+        group: navGroup,
         label:
           view === 'dispatch'
-            ? '分发工作台'
+            ? t(lang, 'navDispatch')
             : view === 'library'
-              ? '内容库'
+              ? t(lang, 'navLibrary')
               : view === 'ai'
-                ? 'AI 创作'
+                ? t(lang, 'navAi')
                 : view === 'cover'
-                  ? '封面工坊'
+                  ? t(lang, 'navCover')
                   : view === 'platforms'
-                    ? '平台与账号'
-                    : '设置与备份',
+                    ? t(lang, 'navPlatforms')
+                    : t(lang, 'navSettings'),
         onSelect: () => {
           close()
           setActiveView(view)
@@ -93,9 +101,9 @@ export function CommandPalette() {
       })),
       ...config.accounts.map((acc) => ({
         id: `acc-${acc.id}`,
-        group: '快速打开平台后台',
+        group: accGroup,
         label: acc.displayName,
-        hint: acc.profileDirectoryName ? `${acc.browserTarget} · ${acc.profileDirectoryName}` : acc.browserTarget,
+        hint: formatBrowserLabel(acc.browserTarget, acc.profileDirectoryName, detectedBrowsers, lang),
         presetId: acc.platformPresetId,
         onSelect: () => {
           close()
@@ -107,9 +115,9 @@ export function CommandPalette() {
         .slice(0, 15)
         .map((dist) => ({
           id: `dist-${dist.id}`,
-          group: '分发任务',
+          group: distGroup,
           label: dist.title,
-          hint: `${dist.targets.filter((t) => t.status === 'published').length}/${dist.targets.length} 已发布`,
+          hint: `${dist.targets.filter((x) => x.status === 'published').length}/${dist.targets.length}`,
           onSelect: () => {
             close()
             setSelectedDistributionId(dist.id)
@@ -129,8 +137,10 @@ export function CommandPalette() {
   }, [
     commandPaletteOpen,
     config,
+    detectedBrowsers,
     distributions,
     isDark,
+    lang,
     launchAccount,
     openNewDistributionEditor,
     query,
@@ -176,7 +186,7 @@ export function CommandPalette() {
                 items[activeIndex].onSelect()
               }
             }}
-            placeholder="搜索平台账号、分发任务、导航或动作…"
+            placeholder={L(lang, '搜索平台账号、分发任务、导航或动作…', 'Search accounts, dispatches, views, or actions…')}
             className="flex-1 bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none"
           />
           <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-muted)]">ESC</kbd>
@@ -184,7 +194,7 @@ export function CommandPalette() {
 
         <div className="max-h-80 overflow-y-auto py-1.5">
           {items.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[var(--ink-faint)]">没有找到匹配项</div>
+            <div className="py-8 text-center text-xs text-[var(--ink-faint)]">{L(lang, '没有找到匹配项', 'No matches found')}</div>
           ) : (
             items.map((item, idx) => (
               <button
@@ -214,7 +224,7 @@ export function CommandPalette() {
                   </span>
                 </span>
                 {item.hint && (
-                  <span className="text-[11px] text-[var(--ink-faint)] shrink-0 font-mono">{item.hint}</span>
+                  <span className="text-[11px] text-[var(--ink-faint)] shrink-0 font-mono truncate max-w-[170px]">{item.hint}</span>
                 )}
               </button>
             ))

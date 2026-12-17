@@ -5,7 +5,7 @@ import { _electron as electron, expect, test } from '@playwright/test'
 
 const SCREENSHOT_DIR = '/Users/Admin/.gemini/antigravity/brain/72933867-21c1-4030-8fd1-7ba94a397471/scratch/screenshots'
 
-test('CreatorDock full desktop E2E workflow, companion mode, cover studio, legacy import, and persistence', async () => {
+test('CreatorDock v2.1 full desktop E2E workflow, debounced flush, i18n, companion mode, cover studio, and persistence', async () => {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true })
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'creatordock-e2e-'))
   const entryMain = path.resolve(process.cwd(), 'out/main/index.js')
@@ -40,43 +40,48 @@ test('CreatorDock full desktop E2E workflow, companion mode, cover studio, legac
     await win.getByTestId('editor-tags-input').fill('效率工具, 独立开发, 桌面应用')
     await win.getByTestId('editor-save-btn').click()
 
-    // Verify it appears in 待分发
     await expect(win.getByTestId('target-title-input')).toHaveValue('为什么我们把创作者工作台做成原生桌面端')
 
-    // 3. Customize target title and verify badge + copy actions
+    // 3. Debounced inline target editing + note + immediate flush on copy
     await win.getByTestId('target-title-input').fill('为什么我放弃网页版，做了这款桌面分发工具？')
+    await win.getByTestId('target-note-input').fill('发完后在评论区置顶链接')
     await expect(win.getByTestId('customized-badge')).toBeVisible()
 
+    // Click copy immediately without waiting for 450ms debounce — flush must persist & copy
     await win.getByTestId('btn-copy-title').click()
     await expect(win.getByTestId('toast-item').last()).toContainText('已复制到剪贴板')
 
     await win.getByTestId('btn-copy-rich').click()
     await expect(win.getByTestId('toast-item').last()).toContainText('富文本')
 
-    // 4. Create an offline cover in Cover Studio and bind it to this distribution
+    // 4. Cover Studio: test Fill Title from dispatch + bind cover
     await win.getByTestId('nav-cover').click()
     await expect(win.getByTestId('cover-canvas')).toBeVisible()
+    await win.getByTestId('btn-fill-from-dist').click()
+    await expect(win.getByTestId('cover-title-input')).toHaveValue('为什么我们把创作者工作台做成原生桌面端')
     await win.getByTestId('cover-title-input').fill('原生桌面端\n多平台分发')
     await win.waitForTimeout(150)
     await win.screenshot({ path: path.join(SCREENSHOT_DIR, '02-cover-studio.png') })
     await win.getByTestId('btn-apply-cover').click()
     await expect(win.getByTestId('toast-item').last()).toContainText('封面')
 
-    // Return to Dispatch and verify cover + copy cover
+    // Return to Dispatch and verify cover + copy cover + note
     await win.getByTestId('nav-dispatch').click()
+    await expect(win.getByTestId('target-note-input')).toHaveValue('发完后在评论区置顶链接')
     await expect(win.getByTestId('btn-copy-cover')).toBeVisible()
     await win.getByTestId('btn-copy-cover').click()
     await expect(win.getByTestId('toast-item').last()).toContainText('封面图片已复制')
 
-    // 5. Mark first target as published with a URL
+    // 5. Mark first target published with URL
     await win.getByTestId('published-url-input').fill('https://www.xiaohongshu.com/explore/demo123')
     await win.getByTestId('btn-mark-published').click()
     await expect(win.getByTestId('status-tab-progress')).toContainText('进行中 1')
     await win.screenshot({ path: path.join(SCREENSHOT_DIR, '03-dispatch-active.png') })
 
-    // 6. Toggle Floating Companion Mode and verify window width shrinks
+    // 6. Toggle Floating Companion Mode & edge toggle button
     await win.getByTestId('btn-toggle-companion').click()
     await expect(win.getByTestId('companion-view')).toBeVisible({ timeout: 10_000 })
+    await expect(win.getByTestId('companion-toggle-edge')).toBeVisible()
     await win.waitForTimeout(350)
     const companionBounds = await session.app.evaluate(({ BrowserWindow }) => {
       return BrowserWindow.getAllWindows()[0].getBounds()
@@ -93,7 +98,7 @@ test('CreatorDock full desktop E2E workflow, companion mode, cover studio, legac
     })
     expect(restoredBounds.width).toBeGreaterThanOrEqual(960)
 
-    // 7. Visit Library, AI Studio, Platforms, Settings (and test Dark Mode)
+    // 7. Visit Library, AI Studio, Platforms, Settings
     await win.getByTestId('nav-library').click()
     await expect(win.getByText('为什么我们把创作者工作台做成原生桌面端')).toBeVisible()
 
@@ -101,10 +106,30 @@ test('CreatorDock full desktop E2E workflow, companion mode, cover studio, legac
     await expect(win.getByText('多平台内容包')).toBeVisible()
 
     await win.getByTestId('nav-platforms').click()
-    await expect(win.getByText('平台与多账号隔离')).toBeVisible()
+    await expect(win.getByRole('heading', { name: '平台与账号' })).toBeVisible()
     await win.screenshot({ path: path.join(SCREENSHOT_DIR, '05-platforms.png') })
 
     await win.getByTestId('nav-settings').click()
+    await expect(win.getByTestId('storage-stats-pill')).toBeVisible()
+
+    // Test adding & editing a model profile in Settings
+    await win.getByTestId('btn-save-model').click()
+    const editBtn = win.locator('[data-testid^="btn-edit-model-"]').first()
+    await expect(editBtn).toBeVisible()
+    await editBtn.click()
+    await win.getByTestId('model-name-input').fill('DeepSeek V3 · 已编辑')
+    await win.getByTestId('btn-save-model').click()
+    await expect(win.getByText('DeepSeek V3 · 已编辑')).toBeVisible()
+
+    // Test English language switch & screenshot
+    await win.getByTestId('language-select').selectOption('en')
+    await win.getByTestId('nav-dispatch').click()
+    await expect(win.getByTestId('btn-new-content')).toContainText('New Content')
+    await win.screenshot({ path: path.join(SCREENSHOT_DIR, '07-dispatch-en.png') })
+
+    // Switch back to zh-CN and test dark mode screenshot
+    await win.getByTestId('nav-settings').click()
+    await win.getByTestId('language-select').selectOption('zh-CN')
     await win.getByTestId('theme-btn-dark').click()
     await win.waitForTimeout(150)
     await win.screenshot({ path: path.join(SCREENSHOT_DIR, '06-settings-dark.png') })
@@ -148,12 +173,15 @@ test('CreatorDock full desktop E2E workflow, companion mode, cover studio, legac
 
     await session.app.close()
 
-    // 9. Relaunch and verify full persistence across restart
+    // 9. Relaunch and verify full persistence across restart (including flushed note & model)
     session = await launchApp()
     const win2 = session.win
     await expect(win2.getByTestId('status-tab-progress')).toContainText('进行中 1', { timeout: 15_000 })
     await expect(win2.getByTestId('status-tab-pending')).toContainText('待分发 1')
     await expect(win2.getByTestId('queue-card-legacy-e2e-1')).toBeVisible()
+    await win2.getByTestId('status-tab-progress').click()
+    await win2.getByTestId('target-pill-account-xiaohongshu').click()
+    await expect(win2.getByTestId('target-note-input')).toHaveValue('发完后在评论区置顶链接')
 
     expect(errors).toEqual([])
   } finally {

@@ -8,7 +8,7 @@ import {
   PanelRightClose,
   Search,
 } from 'lucide-react'
-import { t } from '@shared/i18n'
+import { L, t } from '@shared/i18n'
 import { computeDistributionStatus } from '@shared/validation'
 import { useApp, type NavView } from '@renderer/store/useAppStore'
 
@@ -53,7 +53,7 @@ export function Sidebar() {
             CreatorDock
           </div>
           <div className="text-[11px] text-[var(--ink-faint)] leading-tight">
-            {lang === 'en' ? 'Creator Studio' : '创作者分发台'}
+            {L(lang, '创作者分发台', 'Creator Studio')}
           </div>
         </div>
       </div>
@@ -67,7 +67,7 @@ export function Sidebar() {
         >
           <span className="flex items-center gap-1.5">
             <Search className="w-3.5 h-3.5" />
-            <span>{lang === 'en' ? 'Quick Jump' : '快速跳转'}</span>
+            <span>{L(lang, '快速跳转', 'Quick Jump')}</span>
           </span>
           <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
             {isMac ? '⌘K' : 'Ctrl+K'}
@@ -76,7 +76,7 @@ export function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 px-2.5 py-1 space-y-0.5 overflow-y-auto" aria-label="主导航">
+      <nav className="flex-1 px-2.5 py-1 space-y-0.5 overflow-y-auto" aria-label={L(lang, '主导航', 'Main navigation')}>
         {navItems.map((item) => {
           const Icon = item.icon
           const active = activeView === item.id
@@ -113,7 +113,7 @@ export function Sidebar() {
           data-testid="btn-toggle-companion"
           onClick={() => void toggleCompanionMode()}
           className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--bg-surface)]/60 transition-colors"
-          title="切换置顶紧凑悬浮窗 (⌘⇧D / Ctrl+Shift+D)"
+          title={L(lang, '切换置顶紧凑悬浮窗 (⌘⇧D / Ctrl+Shift+D)', 'Toggle floating companion (⌘⇧D / Ctrl+Shift+D)')}
         >
           <span className="flex items-center gap-2.5">
             <PanelRightClose className="w-4 h-4 text-[var(--accent)]" />

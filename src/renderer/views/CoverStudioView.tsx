@@ -1,30 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Download, Image as ImageIcon, Sparkles, Upload } from 'lucide-react'
+import { Check, Copy, Download, FileInput, Image as ImageIcon, Sparkles, Upload } from 'lucide-react'
 import type { CoverRatioPreset } from '@shared/catalog'
+import { L, t } from '@shared/i18n'
+import { markdownToPlainText } from '@shared/markdown'
 import { useApp } from '@renderer/store/useAppStore'
 
 type TemplateId = 'editorial' | 'vermilion' | 'obsidian' | 'mist' | 'grid' | 'photo-scrim'
 
-const RATIOS: Record<CoverRatioPreset, { label: string; width: number; height: number }> = {
-  '3:4': { label: '3:4 小红书', width: 1080, height: 1440 },
-  '2.35:1': { label: '2.35:1 公众号头图', width: 1410, height: 600 },
-  '16:9': { label: '16:9 B站 / YouTube', width: 1280, height: 720 },
-  '9:16': { label: '9:16 抖音 / 视频号', width: 1080, height: 1920 },
-  '1:1': { label: '1:1 方形封面', width: 1080, height: 1080 },
+const RATIOS: Record<CoverRatioPreset, { zh: string; en: string; width: number; height: number }> = {
+  '3:4': { zh: '3:4 小红书', en: '3:4 Portrait', width: 1080, height: 1440 },
+  '2.35:1': { zh: '2.35:1 公众号头图', en: '2.35:1 Banner', width: 1410, height: 600 },
+  '16:9': { zh: '16:9 B站 / YouTube', en: '16:9 Video', width: 1280, height: 720 },
+  '9:16': { zh: '9:16 抖音 / 视频号', en: '9:16 Story', width: 1080, height: 1920 },
+  '1:1': { zh: '1:1 方形封面', en: '1:1 Square', width: 1080, height: 1080 },
 }
 
-const TEMPLATES: Array<{ id: TemplateId; label: string; bg: string; fg: string; accent: string }> = [
-  { id: 'editorial', label: '纸感杂志', bg: '#F5F2EB', fg: '#1C1917', accent: '#C8522E' },
-  { id: 'vermilion', label: '朱砂撞色', bg: '#B93E20', fg: '#FFFBF7', accent: '#FFD6C4' },
-  { id: 'obsidian', label: '深墨极简', bg: '#181715', fg: '#F5F3EE', accent: '#E26D47' },
-  { id: 'mist', label: '青灰柔光', bg: '#E6ECE8', fg: '#16241E', accent: '#1E7F4E' },
-  { id: 'grid', label: '方格笔记', bg: '#FFFDF8', fg: '#1F2937', accent: '#2563EB' },
-  { id: 'photo-scrim', label: '底图暗罩', bg: '#262421', fg: '#FFFFFF', accent: '#F59E0B' },
+const TEMPLATES: Array<{ id: TemplateId; zh: string; en: string; bg: string; fg: string; accent: string }> = [
+  { id: 'editorial', zh: '纸感杂志', en: 'Editorial', bg: '#F5F2EB', fg: '#1C1917', accent: '#C8522E' },
+  { id: 'vermilion', zh: '朱砂撞色', en: 'Vermilion', bg: '#B93E20', fg: '#FFFBF7', accent: '#FFD6C4' },
+  { id: 'obsidian', zh: '深墨极简', en: 'Obsidian', bg: '#181715', fg: '#F5F3EE', accent: '#E26D47' },
+  { id: 'mist', zh: '青灰柔光', en: 'Mist', bg: '#E6ECE8', fg: '#16241E', accent: '#1E7F4E' },
+  { id: 'grid', zh: '方格笔记', en: 'Grid', bg: '#FFFDF8', fg: '#1F2937', accent: '#2563EB' },
+  { id: 'photo-scrim', zh: '底图暗罩', en: 'Scrim', bg: '#262421', fg: '#FFFFFF', accent: '#F59E0B' },
 ]
 
 export function CoverStudioView() {
   const {
     appInfo,
+    config,
     distributions,
     aiConfig,
     selectedDistributionId,
@@ -35,6 +38,7 @@ export function CoverStudioView() {
     pushToast,
   } = useApp()
 
+  const lang = config.language
   const [tab, setTab] = useState<'designer' | 'ai'>('designer')
   const [ratio, setRatio] = useState<CoverRatioPreset>('3:4')
   const [templateId, setTemplateId] = useState<TemplateId>('editorial')
@@ -45,9 +49,9 @@ export function CoverStudioView() {
   const [align, setAlign] = useState<'left' | 'center'>('left')
   const [bgImageSrc, setBgImageSrc] = useState<string | null>(null)
   const [dimStrength, setDimStrength] = useState(48)
+  const [draggingBg, setDraggingBg] = useState(false)
   const [targetDistId, setTargetDistId] = useState<string>(selectedDistributionId ?? distributions[0]?.id ?? '')
 
-  // AI cover state
   const [aiProfileId, setAiProfileId] = useState(aiConfig.covers[0]?.id ?? '')
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiSize, setAiSize] = useState('1024x1024')
@@ -86,15 +90,13 @@ export function CoverStudioView() {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    const tpl = TEMPLATES.find((t) => t.id === templateId) ?? TEMPLATES[0]
+    const tpl = TEMPLATES.find((x) => x.id === templateId) ?? TEMPLATES[0]
     const w = spec.width
     const h = spec.height
 
-    // Background fill
     ctx.fillStyle = tpl.bg
     ctx.fillRect(0, 0, w, h)
 
-    // Optional soft gradient / grid
     if (templateId === 'mist') {
       const grad = ctx.createRadialGradient(w * 0.8, h * 0.2, 40, w * 0.5, h * 0.5, Math.max(w, h))
       grad.addColorStop(0, '#F5FBF7')
@@ -119,7 +121,6 @@ export function CoverStudioView() {
       }
     }
 
-    // Background image if provided
     if (loadedImgRef.current) {
       const img = loadedImgRef.current
       const imgRatio = img.width / img.height
@@ -149,7 +150,6 @@ export function CoverStudioView() {
     const maxTextWidth = w - padX * 2
     const scale = (fontScale / 100) * (Math.min(w, h) / 1080)
 
-    // Editorial frame border
     if (templateId === 'editorial' && !loadedImgRef.current) {
       ctx.strokeStyle = 'rgba(28, 25, 23, 0.12)'
       ctx.lineWidth = 3
@@ -159,7 +159,6 @@ export function CoverStudioView() {
     ctx.textAlign = align
     const anchorX = align === 'center' ? w / 2 : padX
 
-    // Eyebrow
     const eyebrowSize = Math.round(30 * scale)
     ctx.font = `600 ${eyebrowSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`
     ctx.fillStyle = accent
@@ -168,25 +167,22 @@ export function CoverStudioView() {
       ctx.fillText(eyebrow.trim(), anchorX, eyebrowY, maxTextWidth)
     }
 
-    // Accent bar
     const barWidth = Math.round(88 * scale)
     const barX = align === 'center' ? (w - barWidth) / 2 : padX
     ctx.fillStyle = accent
     ctx.fillRect(barX, eyebrowY + Math.round(28 * scale), barWidth, Math.max(4, Math.round(6 * scale)))
 
-    // Main Title (word-wrapped for CJK + spaces)
     const titleSize = Math.round(84 * scale)
     const lineHeight = Math.round(titleSize * 1.24)
     ctx.font = `800 ${titleSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`
     ctx.fillStyle = fg
-    const titleLines = wrapCanvasText(ctx, mainTitle.trim() || '未命名封面', maxTextWidth)
+    const titleLines = wrapCanvasText(ctx, mainTitle.trim() || L(lang, '未命名封面', 'Untitled Cover'), maxTextWidth)
     let cursorY = eyebrowY + Math.round(120 * scale)
     for (const line of titleLines.slice(0, 5)) {
       ctx.fillText(line, anchorX, cursorY)
       cursorY += lineHeight
     }
 
-    // Subtitle
     if (subtitle.trim()) {
       const subSize = Math.round(36 * scale)
       ctx.font = `500 ${subSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`
@@ -204,7 +200,19 @@ export function CoverStudioView() {
 
   useEffect(() => {
     drawCanvas()
-  }, [ratio, templateId, eyebrow, mainTitle, subtitle, fontScale, align, dimStrength])
+  }, [ratio, templateId, eyebrow, mainTitle, subtitle, fontScale, align, dimStrength, lang])
+
+  const loadBgFile = (file: File) => {
+    if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+      pushToast({ message: L(lang, '仅支持 PNG、JPG、WebP 图片', 'Only PNG, JPG, WebP supported'), tone: 'error' })
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setBgImageSrc(reader.result)
+    }
+    reader.readAsDataURL(file)
+  }
 
   const saveDesignerCoverToMedia = async (): Promise<string | null> => {
     const canvas = canvasRef.current
@@ -212,7 +220,7 @@ export function CoverStudioView() {
     const dataUrl = canvas.toDataURL('image/png')
     const res = await window.creatorDock.saveMediaDataUrl(dataUrl)
     if (res.error || !res.mediaId) {
-      pushToast({ message: res.error ?? '保存封面失败', tone: 'error' })
+      pushToast({ message: res.error ?? L(lang, '保存封面失败', 'Failed to save cover'), tone: 'error' })
       return null
     }
     return res.mediaId
@@ -221,40 +229,57 @@ export function CoverStudioView() {
   const applyMediaToDistribution = async (mediaId: string) => {
     const dist = distributions.find((d) => d.id === targetDistId)
     if (!dist) {
-      pushToast({ message: '请先选择要关联的分发任务', tone: 'error' })
+      pushToast({ message: L(lang, '请先选择要关联的分发任务', 'Select a target dispatch first'), tone: 'error' })
       return
     }
     const ok = await saveDistribution({ ...dist, coverMediaId: mediaId, updatedAt: new Date().toISOString() })
     if (ok) {
       setSelectedDistributionId(dist.id)
-      pushToast({ message: `已设为「${dist.title}」的封面`, tone: 'success' })
+      pushToast({ message: L(lang, `已设为「${dist.title}」的封面`, `Applied cover to "${dist.title}"`), tone: 'success' })
     }
+  }
+
+  const handleFillFromDistribution = () => {
+    const dist = distributions.find((d) => d.id === targetDistId)
+    if (!dist) return
+    setMainTitle(dist.title)
+    const firstLine = markdownToPlainText(dist.body)
+      .split('\n')
+      .find((line) => line.trim())
+      ?.trim()
+    if (firstLine) {
+      setSubtitle(firstLine.slice(0, 36))
+    }
+    pushToast({ message: L(lang, '已填入分发标题与摘要', 'Filled title and summary from dispatch'), tone: 'success' })
   }
 
   const handleGenerateAiCover = async () => {
     if (!aiProfileId) {
-      pushToast({ message: '请先在设置中配置生图模型 API Key', tone: 'error' })
+      pushToast({ message: L(lang, '请先在设置中配置生图模型 API Key', 'Configure an image model in Settings first'), tone: 'error' })
       return
     }
     setAiLoading(true)
     const res = await window.creatorDock.generateCover(aiProfileId, aiPrompt, aiSize)
     setAiLoading(false)
     if (!res.ok || !res.mediaId) {
-      pushToast({ message: res.error ?? '生成封面失败', tone: 'error' })
+      pushToast({ message: res.error ?? L(lang, '生成封面失败', 'Failed to generate cover'), tone: 'error' })
       return
     }
     setAiMediaId(res.mediaId)
-    pushToast({ message: 'AI 封面已生成并保存到本地', tone: 'success' })
+    pushToast({ message: L(lang, 'AI 封面已生成并保存到本地', 'AI cover saved locally'), tone: 'success' })
   }
 
   const isMac = appInfo?.platform === 'macos'
+  const isWin = appInfo?.platform === 'windows'
 
   return (
     <div className="flex-1 h-full flex flex-col min-w-0 bg-[var(--bg-canvas)]">
-      <header className={`app-drag px-6 pb-3.5 border-b border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-between gap-4 ${isMac ? 'pt-7' : 'pt-4'}`}>
+      <header className={`app-drag px-6 pb-3.5 border-b border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-between gap-4 ${isMac ? 'pt-7' : isWin ? 'pt-10' : 'pt-4'}`}>
         <div className="app-no-drag">
-          <h1 className="text-base font-semibold text-[var(--ink)]">封面工坊</h1>
-          <p className="text-xs text-[var(--ink-muted)] mt-0.5">内置离线排版设计器与可选 AI 生图，直接绑定到分发任务或复制进剪贴板。</p>
+          <h1 className="text-base font-semibold text-[var(--ink)]">{t(lang, 'navCover')}</h1>
+          <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+            {L(lang, '内置离线排版设计器与可选 AI 生图，直接绑定到分发任务或复制进剪贴板。', 'Offline Canvas cover designer & optional AI cover generation.')}
+          </p>
         </div>
 
         <div className="app-no-drag flex items-center gap-1 p-1 rounded-lg bg-[var(--bg-subtle)] text-xs">
@@ -266,7 +291,7 @@ export function CoverStudioView() {
             }`}
           >
             <ImageIcon className="w-3.5 h-3.5" />
-            <span>排版封面（离线可用）</span>
+            <span>{L(lang, '排版封面（离线可用）', 'Offline Designer')}</span>
           </button>
           <button
             type="button"
@@ -276,17 +301,16 @@ export function CoverStudioView() {
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>AI 生成封面</span>
+            <span>{L(lang, 'AI 生成封面', 'AI Cover')}</span>
           </button>
         </div>
       </header>
 
       {tab === 'designer' ? (
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
-          {/* Controls */}
           <div className="w-full lg:w-[360px] shrink-0 border-r border-[var(--border)] bg-[var(--bg-surface)] overflow-y-auto p-5 space-y-4">
             <div>
-              <span className="block text-xs font-semibold text-[var(--ink-muted)] mb-1.5">比例尺寸</span>
+              <span className="block text-xs font-semibold text-[var(--ink-muted)] mb-1.5">{L(lang, '比例尺寸', 'Aspect Ratio')}</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {(Object.keys(RATIOS) as CoverRatioPreset[]).map((key) => (
                   <button
@@ -299,14 +323,14 @@ export function CoverStudioView() {
                         : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
                     }`}
                   >
-                    {RATIOS[key].label}
+                    {lang === 'en' ? RATIOS[key].en : RATIOS[key].zh}
                   </button>
                 ))}
               </div>
             </div>
 
             <div>
-              <span className="block text-xs font-semibold text-[var(--ink-muted)] mb-1.5">视觉版式</span>
+              <span className="block text-xs font-semibold text-[var(--ink-muted)] mb-1.5">{L(lang, '视觉版式', 'Template')}</span>
               <div className="grid grid-cols-3 gap-1.5">
                 {TEMPLATES.map((tpl) => (
                   <button
@@ -319,18 +343,15 @@ export function CoverStudioView() {
                         : 'border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)]'
                     }`}
                   >
-                    <span
-                      className="w-3 h-3 rounded-full border border-black/10 shrink-0"
-                      style={{ backgroundColor: tpl.bg }}
-                    />
-                    <span className="truncate">{tpl.label}</span>
+                    <span className="w-3 h-3 rounded-full border border-black/10 shrink-0" style={{ backgroundColor: tpl.bg }} />
+                    <span className="truncate">{lang === 'en' ? tpl.en : tpl.zh}</span>
                   </button>
                 ))}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">角标 / 栏目名</label>
+              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '角标 / 栏目名', 'Eyebrow')}</label>
               <input
                 type="text"
                 value={eyebrow}
@@ -340,7 +361,7 @@ export function CoverStudioView() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">主标题</label>
+              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '主标题', 'Headline')}</label>
               <textarea
                 rows={2}
                 data-testid="cover-title-input"
@@ -351,7 +372,7 @@ export function CoverStudioView() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">副标题 / 摘要</label>
+              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '副标题 / 摘要', 'Subtitle')}</label>
               <input
                 type="text"
                 value={subtitle}
@@ -363,7 +384,7 @@ export function CoverStudioView() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">
-                  字号缩放 ({fontScale}%)
+                  {L(lang, `字号缩放 (${fontScale}%)`, `Scale (${fontScale}%)`)}
                 </label>
                 <input
                   type="range"
@@ -375,21 +396,21 @@ export function CoverStudioView() {
                 />
               </div>
               <div>
-                <span className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">文字对齐</span>
+                <span className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '文字对齐', 'Align')}</span>
                 <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[var(--bg-subtle)] text-xs">
                   <button
                     type="button"
                     onClick={() => setAlign('left')}
                     className={`py-1 rounded-md ${align === 'left' ? 'bg-[var(--bg-surface)] shadow-xs font-medium' : ''}`}
                   >
-                    左对齐
+                    {L(lang, '左对齐', 'Left')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setAlign('center')}
                     className={`py-1 rounded-md ${align === 'center' ? 'bg-[var(--bg-surface)] shadow-xs font-medium' : ''}`}
                   >
-                    居中
+                    {L(lang, '居中', 'Center')}
                   </button>
                 </div>
               </div>
@@ -397,38 +418,50 @@ export function CoverStudioView() {
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold text-[var(--ink-muted)]">可选底图</span>
+                <span className="text-xs font-semibold text-[var(--ink-muted)]">{L(lang, '可选底图（支持拖入）', 'Background Image')}</span>
                 {bgImageSrc && (
                   <button
                     type="button"
                     onClick={() => setBgImageSrc(null)}
                     className="text-[11px] text-[var(--danger)] hover:underline"
                   >
-                    清除底图
+                    {L(lang, '清除底图', 'Clear')}
                   </button>
                 )}
               </div>
-              <label className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border border-dashed border-[var(--border)] hover:border-[var(--accent)] cursor-pointer text-xs text-[var(--ink-muted)]">
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDraggingBg(true)
+                }}
+                onDragLeave={() => setDraggingBg(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDraggingBg(false)
+                  const file = e.dataTransfer.files?.[0]
+                  if (file) loadBgFile(file)
+                }}
+                className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border border-dashed cursor-pointer text-xs text-[var(--ink-muted)] transition-colors ${
+                  draggingBg ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30' : 'border-[var(--border)] hover:border-[var(--accent)]'
+                }`}
+              >
                 <Upload className="w-3.5 h-3.5" />
-                <span>选择本地背景图片</span>
+                <span>{L(lang, '选择或拖入背景图片', 'Pick or drop image')}</span>
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
-                    if (!file) return
-                    const reader = new FileReader()
-                    reader.onload = () => {
-                      if (typeof reader.result === 'string') setBgImageSrc(reader.result)
-                    }
-                    reader.readAsDataURL(file)
+                    if (file) loadBgFile(file)
                   }}
                 />
               </label>
               {bgImageSrc && (
                 <div className="mt-2">
-                  <label className="block text-[11px] text-[var(--ink-faint)] mb-1">压暗遮罩 ({dimStrength}%)</label>
+                  <label className="block text-[11px] text-[var(--ink-faint)] mb-1">
+                    {L(lang, `压暗遮罩 (${dimStrength}%)`, `Dim overlay (${dimStrength}%)`)}
+                  </label>
                   <input
                     type="range"
                     min={0}
@@ -442,7 +475,6 @@ export function CoverStudioView() {
             </div>
           </div>
 
-          {/* Preview & Actions */}
           <div className="flex-1 flex flex-col min-w-0 p-6">
             <div className="flex-1 min-h-0 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/60 p-4 overflow-hidden">
               <canvas
@@ -455,13 +487,13 @@ export function CoverStudioView() {
             <div className="mt-4 flex items-center justify-between gap-3 flex-wrap p-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)]">
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <select
-                  aria-label="选择目标分发"
+                  aria-label={L(lang, '选择目标分发', 'Target dispatch')}
                   value={targetDistId}
                   onChange={(e) => setTargetDistId(e.target.value)}
-                  className="min-w-0 flex-1 max-w-[220px] truncate px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
+                  className="min-w-0 flex-1 max-w-[200px] truncate px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
                 >
                   {distributions.length === 0 ? (
-                    <option value="">暂无分发任务</option>
+                    <option value="">{L(lang, '暂无分发任务', 'No dispatches')}</option>
                   ) : (
                     distributions
                       .filter((d) => !d.archived)
@@ -474,6 +506,17 @@ export function CoverStudioView() {
                 </select>
                 <button
                   type="button"
+                  data-testid="btn-fill-from-dist"
+                  disabled={!targetDistId}
+                  onClick={handleFillFromDistribution}
+                  className="whitespace-nowrap shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 text-xs font-medium"
+                  title={L(lang, '从选中分发填入标题和摘要', 'Fill title & summary from dispatch')}
+                >
+                  <FileInput className="w-3.5 h-3.5" />
+                  <span>{L(lang, '填入标题', 'Fill Title')}</span>
+                </button>
+                <button
+                  type="button"
                   data-testid="btn-apply-cover"
                   disabled={!targetDistId}
                   onClick={async () => {
@@ -483,7 +526,7 @@ export function CoverStudioView() {
                   className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white text-xs font-semibold"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>设为分发封面</span>
+                  <span>{L(lang, '设为分发封面', 'Apply Cover')}</span>
                 </button>
               </div>
 
@@ -497,7 +540,7 @@ export function CoverStudioView() {
                   className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-xs font-medium"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  <span>复制图片</span>
+                  <span>{L(lang, '复制图片', 'Copy')}</span>
                 </button>
                 <button
                   type="button"
@@ -508,7 +551,7 @@ export function CoverStudioView() {
                   className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-xs font-medium"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>导出 PNG</span>
+                  <span>{L(lang, '导出 PNG', 'Export PNG')}</span>
                 </button>
               </div>
             </div>
@@ -518,21 +561,27 @@ export function CoverStudioView() {
         <div className="flex-1 overflow-y-auto p-6 max-w-3xl mx-auto w-full space-y-5">
           {aiConfig.covers.length === 0 ? (
             <div className="p-6 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-center space-y-3">
-              <p className="text-sm font-semibold">尚未配置 AI 生图模型</p>
-              <p className="text-xs text-[var(--ink-muted)]">你可以直接使用左侧的「排版封面（离线可用）」，或前往设置添加一个兼容 OpenAI Images 的生图模型。</p>
+              <p className="text-sm font-semibold">{L(lang, '尚未配置 AI 生图模型', 'No AI image profile configured')}</p>
+              <p className="text-xs text-[var(--ink-muted)]">
+                {L(
+                  lang,
+                  '你可以直接使用左侧的「排版封面（离线可用）」，或前往设置添加一个兼容 OpenAI Images 的生图模型。',
+                  'Use the Offline Designer tab or configure an image model in Settings.',
+                )}
+              </p>
               <button
                 type="button"
                 onClick={() => setActiveView('settings')}
                 className="px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
               >
-                前往设置配置
+                {L(lang, '前往设置配置', 'Open Settings')}
               </button>
             </div>
           ) : (
             <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">生图模型</label>
+                  <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '生图模型', 'Image Model')}</label>
                   <select
                     value={aiProfileId}
                     onChange={(e) => setAiProfileId(e.target.value)}
@@ -546,26 +595,26 @@ export function CoverStudioView() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">图片尺寸</label>
+                  <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '图片尺寸', 'Size')}</label>
                   <select
                     value={aiSize}
                     onChange={(e) => setAiSize(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
                   >
                     <option value="1024x1024">1024×1024 (1:1)</option>
-                    <option value="1024x1536">1024×1536 (竖版)</option>
-                    <option value="1536x1024">1536×1024 (横版)</option>
+                    <option value="1024x1536">1024×1536 (Portrait)</option>
+                    <option value="1536x1024">1536×1024 (Landscape)</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">画面提示词</label>
+                <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '画面提示词', 'Prompt')}</label>
                 <textarea
                   rows={4}
                   value={aiPrompt}
                   onChange={(e) => setAiPrompt(e.target.value)}
-                  placeholder="描述画面主体、光线、构图和留白区域，建议避免在提示词中要求过多小字…"
+                  placeholder={L(lang, '描述画面主体、光线、构图和留白区域…', 'Describe subject, lighting, composition, and clean negative space…')}
                   className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
                 />
               </div>
@@ -577,14 +626,14 @@ export function CoverStudioView() {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-xs font-semibold"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{aiLoading ? '生成中…' : '生成封面'}</span>
+                <span>{aiLoading ? L(lang, '生成中…', 'Generating…') : L(lang, '生成封面', 'Generate Cover')}</span>
               </button>
 
               {aiMediaId && (
                 <div className="pt-4 border-t border-[var(--border)] space-y-3">
                   <img
                     src={`cd-media://${aiMediaId}`}
-                    alt="AI 生成封面"
+                    alt={L(lang, 'AI 生成封面', 'Generated cover')}
                     className="max-h-96 rounded-xl border border-[var(--border)] mx-auto"
                   />
                   <div className="flex items-center justify-center gap-2">
@@ -594,14 +643,14 @@ export function CoverStudioView() {
                       onClick={() => void applyMediaToDistribution(aiMediaId)}
                       className="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
                     >
-                      设为当前分发封面
+                      {L(lang, '设为当前分发封面', 'Apply to Dispatch')}
                     </button>
                     <button
                       type="button"
                       onClick={() => void copyCoverMedia(aiMediaId)}
                       className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium"
                     >
-                      复制图片
+                      {L(lang, '复制图片', 'Copy Image')}
                     </button>
                   </div>
                 </div>

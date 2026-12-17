@@ -16,6 +16,7 @@ import type {
 
 const api: CreatorDockAPI = {
   getAppInfo: () => ipcRenderer.invoke('app:info'),
+  getStorageStats: () => ipcRenderer.invoke('app:storage-stats'),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),
   openExternal: (url: string) => ipcRenderer.invoke('app:open-external', url),
 
@@ -36,6 +37,7 @@ const api: CreatorDockAPI = {
   saveMediaDataUrl: (dataUrl: string) => ipcRenderer.invoke('media:save-data-url', dataUrl),
   saveMediaToDisk: (mediaId: string, suggestedName?: string) => ipcRenderer.invoke('media:save-to-disk', mediaId, suggestedName),
   deleteMedia: (mediaId: string) => ipcRenderer.invoke('media:delete', mediaId),
+  cleanupOrphanMedia: () => ipcRenderer.invoke('media:cleanup-orphans'),
 
   writeClipboardText: (text: string) => ipcRenderer.invoke('clipboard:write-text', text),
   writeClipboardHtml: (text: string, html: string) => ipcRenderer.invoke('clipboard:write-html', text, html),

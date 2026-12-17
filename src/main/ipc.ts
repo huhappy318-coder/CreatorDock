@@ -48,6 +48,8 @@ export function registerIpcHandlers(deps: {
     windowMode: windowManager.getMode(),
   }))
 
+  ipcMain.handle('app:storage-stats', () => storage.getStorageStats())
+
   ipcMain.handle('app:open-data-dir', async () => {
     await shell.openPath(storage.dataDir)
   })
@@ -69,12 +71,29 @@ export function registerIpcHandlers(deps: {
     return { config: res.data, recovered: res.recovered, error: res.error }
   })
 
+  const showSave = (options: Electron.SaveDialogOptions) => {
+    const win = windowManager.getWindow()
+    return win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options)
+  }
+
+  const showOpen = (options: Electron.OpenDialogOptions) => {
+    const win = windowManager.getWindow()
+    return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)
+  }
+
   ipcMain.handle('config:save', (_event, config: AppConfig) => {
     if (!isValidAppConfig(config)) {
       return { ok: false, error: '配置格式无效，未写入。' }
     }
     storage.writeAtomicJson(CONFIG_FILE, config)
     nativeTheme.themeSource = config.theme
+    if (app.isPackaged) {
+      try {
+        app.setLoginItemSettings({ openAtLogin: Boolean(config.launchOnStartup) })
+      } catch {
+        // Ignore unsupported platforms
+      }
+    }
     onConfigUpdated(config)
     return { ok: true }
   })
@@ -107,9 +126,8 @@ export function registerIpcHandlers(deps: {
   })
 
   ipcMain.handle('distributions:export-markdown', async (_event, dist: Distribution) => {
-    const win = windowManager.getWindow()
     const safeName = (dist.title || 'creatordock-export').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 60)
-    const { canceled, filePath } = await dialog.showSaveDialog(win ?? undefined!, {
+    const { canceled, filePath } = await showSave({
       title: '导出 Markdown 文稿',
       defaultPath: `${safeName}.md`,
       filters: [{ name: 'Markdown', extensions: ['md'] }],
@@ -120,8 +138,7 @@ export function registerIpcHandlers(deps: {
   })
 
   ipcMain.handle('media:pick-and-save', async () => {
-    const win = windowManager.getWindow()
-    const { canceled, filePaths } = await dialog.showOpenDialog(win ?? undefined!, {
+    const { canceled, filePaths } = await showOpen({
       title: '选择封面图片',
       properties: ['openFile'],
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
@@ -152,10 +169,9 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle('media:save-to-disk', async (_event, mediaId: string, suggestedName?: string) => {
     const source = storage.readMediaPath(mediaId)
     if (!source) return { ok: false, error: '封面图片不存在' }
-    const win = windowManager.getWindow()
     const ext = path.extname(mediaId).slice(1) || 'png'
     const base = (suggestedName || 'cover').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 50)
-    const { canceled, filePath } = await dialog.showSaveDialog(win ?? undefined!, {
+    const { canceled, filePath } = await showSave({
       title: '保存封面图片',
       defaultPath: `${base}.${ext}`,
       filters: [{ name: 'Image', extensions: [ext] }],
@@ -167,6 +183,15 @@ export function registerIpcHandlers(deps: {
 
   ipcMain.handle('media:delete', (_event, mediaId: string) => {
     storage.deleteMedia(mediaId)
+  })
+
+  ipcMain.handle('media:cleanup-orphans', () => {
+    const dists = storage.readJsonSafe<Distribution[]>(DISTRIBUTIONS_FILE, () => [], isValidDistributionList).data
+    const referenced = new Set<string>()
+    for (const d of dists) {
+      if (d.coverMediaId) referenced.add(d.coverMediaId)
+    }
+    return storage.cleanupOrphanMedia(referenced)
   })
 
   ipcMain.handle('clipboard:write-text', (_event, text: string) => {
@@ -201,9 +226,8 @@ export function registerIpcHandlers(deps: {
   )
 
   ipcMain.handle('backup:export-zip', async () => {
-    const win = windowManager.getWindow()
     const stamp = new Date().toISOString().slice(0, 10)
-    const { canceled, filePath } = await dialog.showSaveDialog(win ?? undefined!, {
+    const { canceled, filePath } = await showSave({
       title: '导出 CreatorDock 完整备份',
       defaultPath: `CreatorDock-backup-${stamp}.zip`,
       filters: [{ name: 'CreatorDock Backup ZIP', extensions: ['zip'] }],
@@ -218,8 +242,7 @@ export function registerIpcHandlers(deps: {
   })
 
   ipcMain.handle('backup:import-zip', async () => {
-    const win = windowManager.getWindow()
-    const { canceled, filePaths } = await dialog.showOpenDialog(win ?? undefined!, {
+    const { canceled, filePaths } = await showOpen({
       title: '导入 CreatorDock 备份 (.zip)',
       properties: ['openFile'],
       filters: [{ name: 'CreatorDock Backup ZIP', extensions: ['zip'] }],
@@ -236,8 +259,7 @@ export function registerIpcHandlers(deps: {
   })
 
   ipcMain.handle('backup:import-legacy', async () => {
-    const win = windowManager.getWindow()
-    const { canceled, filePaths } = await dialog.showOpenDialog(win ?? undefined!, {
+    const { canceled, filePaths } = await showOpen({
       title: '导入旧版 CreatorDock JSON 数据',
       properties: ['openFile'],
       filters: [{ name: 'JSON', extensions: ['json'] }],

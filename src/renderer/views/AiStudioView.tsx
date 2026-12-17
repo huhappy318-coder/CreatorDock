@@ -16,6 +16,7 @@ import {
   buildSystemPrompt,
   parseAdaptedOutput,
 } from '@shared/aiPrompt'
+import { L, t } from '@shared/i18n'
 import type {
   ContentPackageRecord,
   ContentPackageVariant,
@@ -30,6 +31,10 @@ import { useApp } from '@renderer/store/useAppStore'
 
 type AiTab = 'package' | 'freeform' | 'styles' | 'skills'
 
+type StreamMeta =
+  | { kind: 'package'; packageId: string; variantId: string; fallbackTitle: string }
+  | { kind: 'free'; turnId: string; task: string }
+
 export function AiStudioView() {
   const {
     appInfo,
@@ -41,12 +46,14 @@ export function AiStudioView() {
     updateAiConfig,
     updateAiHistory,
     saveDistribution,
+    openNewDistributionWithDraft,
     setActiveView,
     setSelectedDistributionId,
     copyText,
     pushToast,
   } = useApp()
 
+  const lang = config.language
   const [tab, setTab] = useState<AiTab>('package')
   const [selectedModelId, setSelectedModelId] = useState(
     () => aiConfig.models.find((m) => m.enabled)?.id ?? aiConfig.models[0]?.id ?? '',
@@ -58,7 +65,6 @@ export function AiStudioView() {
     }
   }, [aiConfig.models, selectedModelId])
 
-  // Package state
   const [sourceDistId, setSourceDistId] = useState<string>(aiImportDistributionId ?? '')
   const [briefTitle, setBriefTitle] = useState('')
   const [briefBody, setBriefBody] = useState('')
@@ -71,21 +77,23 @@ export function AiStudioView() {
     () => aiHistory.packages[0] ?? null,
   )
 
-  // Freeform state
   const [freePrompt, setFreePrompt] = useState('')
   const [freeStreamId, setFreeStreamId] = useState<string | null>(null)
   const [freeOutput, setFreeOutput] = useState('')
 
-  // Styles editor state
   const [newStyleName, setNewStyleName] = useState('')
   const [newStyleSample, setNewStyleSample] = useState('')
 
-  // Skills editor state
   const [newSkillName, setNewSkillName] = useState('')
   const [newSkillContent, setNewSkillContent] = useState('')
 
-  // Track active requestIds -> handler kind
-  const activeRequestsRef = useRef<Map<string, { kind: 'package'; packageId: string; variantId: string; fallbackTitle: string } | { kind: 'free'; turnId: string }>>(new Map())
+  const activeRequestsRef = useRef<Map<string, StreamMeta>>(new Map())
+  const aiHistoryRef = useRef(aiHistory)
+  aiHistoryRef.current = aiHistory
+  const updateAiHistoryRef = useRef(updateAiHistory)
+  updateAiHistoryRef.current = updateAiHistory
+  const pushToastRef = useRef(pushToast)
+  pushToastRef.current = pushToast
 
   useEffect(() => {
     if (aiImportDistributionId) {
@@ -94,13 +102,13 @@ export function AiStudioView() {
       if (dist) {
         setBriefTitle(dist.title)
         setBriefBody(dist.body)
-        setSelectedAccountIds(dist.targets.map((t) => t.accountId))
+        setSelectedAccountIds(dist.targets.map((x) => x.accountId))
         setTab('package')
       }
     }
   }, [aiImportDistributionId])
 
-  // Subscribe to AI stream events from main process
+  // Subscribe once with refs so active streams are never dropped across renders
   useEffect(() => {
     const unsubChunk = window.creatorDock.onAiChunk(({ requestId, delta }) => {
       const meta = activeRequestsRef.current.get(requestId)
@@ -124,14 +132,22 @@ export function AiStudioView() {
       const meta = activeRequestsRef.current.get(requestId)
       if (!meta) return
       activeRequestsRef.current.delete(requestId)
+      const latestHistory = aiHistoryRef.current
+
       if (meta.kind === 'free') {
         setFreeStreamId(null)
         setFreeOutput(text)
         const nextTurns: WritingTurn[] = [
-          { id: meta.turnId, task: freePrompt, output: text, createdAt: new Date().toISOString(), status: 'complete' as const },
-          ...aiHistory.turns,
+          {
+            id: meta.turnId,
+            task: meta.task,
+            output: text,
+            createdAt: new Date().toISOString(),
+            status: 'complete' as const,
+          },
+          ...latestHistory.turns,
         ].slice(0, 30)
-        void updateAiHistory({ ...aiHistory, turns: nextTurns })
+        void updateAiHistoryRef.current({ ...latestHistory, turns: nextTurns })
       } else {
         const parsed = parseAdaptedOutput(text, meta.fallbackTitle)
         setActivePackage((prev) => {
@@ -140,14 +156,12 @@ export function AiStudioView() {
             ...prev,
             updatedAt: new Date().toISOString(),
             variants: prev.variants.map((v) =>
-              v.id === meta.variantId
-                ? { ...v, ...parsed, rawOutput: text, status: 'complete' }
-                : v,
+              v.id === meta.variantId ? { ...v, ...parsed, rawOutput: text, status: 'complete' } : v,
             ),
           }
-          void updateAiHistory({
-            ...aiHistory,
-            packages: [updated, ...aiHistory.packages.filter((p) => p.id !== updated.id)].slice(0, 20),
+          void updateAiHistoryRef.current({
+            ...latestHistory,
+            packages: [updated, ...latestHistory.packages.filter((p) => p.id !== updated.id)].slice(0, 20),
           })
           return updated
         })
@@ -160,7 +174,7 @@ export function AiStudioView() {
       activeRequestsRef.current.delete(requestId)
       if (meta.kind === 'free') {
         setFreeStreamId(null)
-        pushToast({ message, tone: 'error' })
+        pushToastRef.current({ message, tone: 'error' })
       } else {
         setActivePackage((prev) => {
           if (!prev || prev.id !== meta.packageId) return prev
@@ -179,7 +193,7 @@ export function AiStudioView() {
       unsubDone()
       unsubErr()
     }
-  }, [aiHistory, freePrompt, pushToast, updateAiHistory])
+  }, [])
 
   const activeStyle = useMemo(
     () => aiConfig.styles.find((s) => s.id === aiConfig.activeStyleId) ?? aiConfig.styles[0],
@@ -204,15 +218,15 @@ export function AiStudioView() {
 
   const handleGeneratePackage = async () => {
     if (!selectedModelId) {
-      pushToast({ message: '请先前往设置添加并启用一个模型配置', tone: 'error' })
+      pushToast({ message: L(lang, '请先前往设置添加并启用一个模型配置', 'Configure an AI model in Settings first'), tone: 'error' })
       return
     }
     if (!briefBody.trim() && !briefTitle.trim()) {
-      pushToast({ message: '请先填写母稿标题或正文要点', tone: 'error' })
+      pushToast({ message: L(lang, '请先填写母稿标题或正文要点', 'Enter a title or brief first'), tone: 'error' })
       return
     }
     if (selectedAccountIds.length === 0) {
-      pushToast({ message: '请至少选择一个目标平台', tone: 'error' })
+      pushToast({ message: L(lang, '请至少选择一个目标平台', 'Select at least one target platform'), tone: 'error' })
       return
     }
 
@@ -226,7 +240,7 @@ export function AiStudioView() {
       accountId: acc.id,
       accountLabel: acc.displayName,
       platformPresetId: acc.platformPresetId,
-      title: briefTitle.trim() || '未命名内容',
+      title: briefTitle.trim() || L(lang, '未命名内容', 'Untitled'),
       body: '',
       tags: sourceDist?.tags ?? [],
       rawOutput: '',
@@ -253,7 +267,7 @@ export function AiStudioView() {
         fallbackTitle: briefTitle.trim() || acc.displayName,
       })
       const task = buildPlatformAdaptationPrompt({
-        title: briefTitle.trim() || '未命名内容',
+        title: briefTitle.trim() || L(lang, '未命名内容', 'Untitled'),
         body: briefBody,
         tags: sourceDist?.tags ?? [],
         accountName: acc.displayName,
@@ -266,6 +280,51 @@ export function AiStudioView() {
         task,
       })
     }
+  }
+
+  const handleRetryVariant = async (variant: ContentPackageVariant) => {
+    if (!activePackage || !selectedModelId) {
+      pushToast({ message: L(lang, '请先选择可用的 AI 模型', 'Select an AI model first'), tone: 'error' })
+      return
+    }
+    const sourceDist = activePackage.distributionId
+      ? distributions.find((d) => d.id === activePackage.distributionId)
+      : undefined
+    const acc = config.accounts.find((a) => a.id === variant.accountId)
+
+    setActivePackage((prev) =>
+      prev
+        ? {
+            ...prev,
+            variants: prev.variants.map((v) =>
+              v.id === variant.id ? { ...v, rawOutput: '', status: 'generating', error: undefined } : v,
+            ),
+          }
+        : null,
+    )
+
+    const requestId = `req-${crypto.randomUUID()}`
+    activeRequestsRef.current.set(requestId, {
+      kind: 'package',
+      packageId: activePackage.id,
+      variantId: variant.id,
+      fallbackTitle: briefTitle.trim() || variant.accountLabel,
+    })
+
+    const task = buildPlatformAdaptationPrompt({
+      title: briefTitle.trim() || variant.title || L(lang, '未命名内容', 'Untitled'),
+      body: briefBody || activePackage.brief,
+      tags: sourceDist?.tags ?? variant.tags,
+      accountName: acc?.displayName ?? variant.accountLabel,
+      platformPresetId: acc?.platformPresetId ?? variant.platformPresetId,
+    })
+
+    await window.creatorDock.startAiStream({
+      requestId,
+      profileId: selectedModelId,
+      system: systemPrompt,
+      task,
+    })
   }
 
   const handleStopPackage = async () => {
@@ -290,28 +349,29 @@ export function AiStudioView() {
   const handleApplyPackageToDistribution = async (updateExisting: boolean) => {
     if (!activePackage) return
     const now = new Date().toISOString()
-    const existing = updateExisting && activePackage.distributionId
-      ? distributions.find((d) => d.id === activePackage.distributionId)
-      : undefined
+    const existing =
+      updateExisting && activePackage.distributionId
+        ? distributions.find((d) => d.id === activePackage.distributionId)
+        : undefined
 
     const accountMap = new Map(config.accounts.map((a) => [a.id, a]))
 
     if (existing) {
       const variantByAcc = new Map(activePackage.variants.map((v) => [v.accountId, v]))
-      const nextTargets = existing.targets.map((t) => {
-        const v = variantByAcc.get(t.accountId)
-        if (!v || v.status !== 'complete') return t
+      const nextTargets = existing.targets.map((x) => {
+        const v = variantByAcc.get(x.accountId)
+        if (!v || v.status !== 'complete') return x
         return {
-          ...t,
+          ...x,
           title: v.title,
           body: v.body,
-          tags: v.tags.length > 0 ? v.tags : t.tags,
+          tags: v.tags.length > 0 ? v.tags : x.tags,
           customized: true,
         }
       })
       const ok = await saveDistribution({ ...existing, targets: nextTargets, updatedAt: now })
       if (ok) {
-        pushToast({ message: '已把各平台适配文案写入原分发任务', tone: 'success' })
+        pushToast({ message: L(lang, '已把各平台适配文案写入原分发任务', 'Updated existing dispatch targets'), tone: 'success' })
         setSelectedDistributionId(existing.id)
         setActiveView('dispatch')
       }
@@ -340,7 +400,7 @@ export function AiStudioView() {
       })
 
     if (targets.length === 0) {
-      pushToast({ message: '暂无可写入的适配结果', tone: 'error' })
+      pushToast({ message: L(lang, '暂无可写入的适配结果', 'No adapted outputs to apply'), tone: 'error' })
       return
     }
 
@@ -355,7 +415,7 @@ export function AiStudioView() {
     }
     const ok = await saveDistribution(newDist)
     if (ok) {
-      pushToast({ message: '已创建为新分发任务', tone: 'success' })
+      pushToast({ message: L(lang, '已创建为新分发任务', 'Created new dispatch'), tone: 'success' })
       setSelectedDistributionId(newDist.id)
       setActiveView('dispatch')
     }
@@ -365,14 +425,14 @@ export function AiStudioView() {
     const task = (promptOverride ?? freePrompt).trim()
     if (!task) return
     if (!selectedModelId) {
-      pushToast({ message: '请先在设置中配置模型 API Key', tone: 'error' })
+      pushToast({ message: L(lang, '请先在设置中配置模型 API Key', 'Configure a model in Settings first'), tone: 'error' })
       return
     }
     const reqId = `free-${crypto.randomUUID()}`
     const turnId = `turn-${crypto.randomUUID().slice(0, 8)}`
     setFreeStreamId(reqId)
     setFreeOutput('')
-    activeRequestsRef.current.set(reqId, { kind: 'free', turnId })
+    activeRequestsRef.current.set(reqId, { kind: 'free', turnId, task })
     await window.creatorDock.startAiStream({
       requestId: reqId,
       profileId: selectedModelId,
@@ -386,8 +446,8 @@ export function AiStudioView() {
     const style: WritingStylePreset = {
       id: `style-${crypto.randomUUID().slice(0, 8)}`,
       name: newStyleName.trim(),
-      description: '个人样本风格',
-      samples: [{ id: `sample-${Date.now()}`, name: '样本 1', content: newStyleSample.trim() }],
+      description: L(lang, '个人样本风格', 'Personal writing sample'),
+      samples: [{ id: `sample-${Date.now()}`, name: L(lang, '样本 1', 'Sample 1'), content: newStyleSample.trim() }],
     }
     await updateAiConfig({
       ...aiConfig,
@@ -396,7 +456,7 @@ export function AiStudioView() {
     })
     setNewStyleName('')
     setNewStyleSample('')
-    pushToast({ message: '已保存写作风格', tone: 'success' })
+    pushToast({ message: L(lang, '已保存写作风格', 'Style preset saved'), tone: 'success' })
   }
 
   const handleAddSkill = async () => {
@@ -413,23 +473,26 @@ export function AiStudioView() {
     await updateAiConfig({ ...aiConfig, skills: [...aiConfig.skills, skill] })
     setNewSkillName('')
     setNewSkillContent('')
-    pushToast({ message: '已添加写作技能', tone: 'success' })
+    pushToast({ message: L(lang, '已添加写作技能', 'Writing skill added'), tone: 'success' })
   }
 
   const isMac = appInfo?.platform === 'macos'
+  const isWin = appInfo?.platform === 'windows'
 
   return (
     <div className="flex-1 h-full flex flex-col min-w-0 bg-[var(--bg-canvas)]">
-      <header className={`app-drag px-6 pb-3.5 border-b border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-between gap-4 flex-wrap ${isMac ? 'pt-7' : 'pt-4'}`}>
+      <header className={`app-drag px-6 pb-3.5 border-b border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-between gap-4 flex-wrap ${isMac ? 'pt-7' : isWin ? 'pt-10' : 'pt-4'}`}>
         <div className="app-no-drag">
-          <h1 className="text-base font-semibold text-[var(--ink)]">AI 创作与多平台适配</h1>
-          <p className="text-xs text-[var(--ink-muted)] mt-0.5">可选辅助能力：直连你自己的模型 Key（钥匙串加密），一键把母稿拆分成各平台版本。</p>
+          <h1 className="text-base font-semibold text-[var(--ink)]">{t(lang, 'navAi')}</h1>
+          <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+            {L(lang, '可选辅助能力：直连你自己的模型 Key（钥匙串加密），一键把母稿拆分成各平台版本。', 'Optional BYOK AI: stream directly via main process and adapt drafts per platform.')}
+          </p>
         </div>
 
         <div className="app-no-drag flex items-center gap-2">
           {aiConfig.models.length > 0 ? (
             <select
-              aria-label="选择 AI 模型"
+              aria-label={L(lang, '选择 AI 模型', 'Select AI model')}
               value={selectedModelId}
               onChange={(e) => setSelectedModelId(e.target.value)}
               className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs font-medium"
@@ -447,20 +510,20 @@ export function AiStudioView() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold"
             >
               <Settings className="w-3.5 h-3.5" />
-              <span>去设置添加模型 Key</span>
+              <span>{L(lang, '去设置添加模型 Key', 'Add API Key in Settings')}</span>
             </button>
           )}
         </div>
       </header>
 
       {/* Sub-navigation */}
-      <div className="px-6 py-2 border-b border-[var(--border)] bg-[var(--bg-surface)]/70 flex items-center gap-1.5">
+      <div className="px-6 py-2 border-b border-[var(--border)] bg-[var(--bg-surface)]/70 flex items-center gap-1.5 flex-wrap">
         {(
           [
-            ['package', '多平台内容包'],
-            ['freeform', '自由写作助手'],
-            ['styles', `风格与去 AI 味 (${aiConfig.styles.length})`],
-            ['skills', `写作技能 (${aiConfig.skills.length})`],
+            ['package', L(lang, '多平台内容包', 'Content Package')],
+            ['freeform', L(lang, '自由写作助手', 'Freeform Writer')],
+            ['styles', L(lang, `风格与去 AI 味 (${aiConfig.styles.length})`, `Styles (${aiConfig.styles.length})`)],
+            ['skills', L(lang, `写作技能 (${aiConfig.skills.length})`, `Skills (${aiConfig.skills.length})`)],
           ] as Array<[AiTab, string]>
         ).map(([id, label]) => (
           <button
@@ -481,8 +544,8 @@ export function AiStudioView() {
           <div className="max-w-5xl mx-auto space-y-5">
             <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-[var(--ink-muted)]">从现有分发导入：</span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-semibold text-[var(--ink-muted)]">{L(lang, '母稿来源：', 'Source:')}</span>
                   <select
                     value={sourceDistId}
                     onChange={(e) => {
@@ -492,12 +555,12 @@ export function AiStudioView() {
                       if (found) {
                         setBriefTitle(found.title)
                         setBriefBody(found.body)
-                        setSelectedAccountIds(found.targets.map((t) => t.accountId))
+                        setSelectedAccountIds(found.targets.map((x) => x.accountId))
                       }
                     }}
                     className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
                   >
-                    <option value="">手动输入新选题 / 母稿</option>
+                    <option value="">{L(lang, '手动输入新选题 / 母稿', 'Custom brief / draft')}</option>
                     {distributions
                       .filter((d) => !d.archived)
                       .map((d) => (
@@ -506,16 +569,34 @@ export function AiStudioView() {
                         </option>
                       ))}
                   </select>
+
+                  {aiHistory.packages.length > 0 && (
+                    <select
+                      aria-label={L(lang, '历史内容包', 'Recent packages')}
+                      value={activePackage?.id ?? ''}
+                      onChange={(e) => {
+                        const found = aiHistory.packages.find((p) => p.id === e.target.value)
+                        if (found) setActivePackage(found)
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs text-[var(--ink-muted)]"
+                    >
+                      {aiHistory.packages.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {L(lang, '历史：', 'History: ')}{p.brief.split('\n')[0].slice(0, 26)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-3 text-xs text-[var(--ink-muted)]">
                   <label className="inline-flex items-center gap-1.5 cursor-pointer">
                     <input type="checkbox" checked={useHumanization} onChange={(e) => setUseHumanization(e.target.checked)} className="accent-[var(--accent)]" />
-                    <span>去 AI 味规则</span>
+                    <span>{L(lang, '去 AI 味规则', 'Humanize')}</span>
                   </label>
                   <label className="inline-flex items-center gap-1.5 cursor-pointer">
                     <input type="checkbox" checked={useStyle} onChange={(e) => setUseStyle(e.target.checked)} className="accent-[var(--accent)]" />
-                    <span>个人风格 ({activeStyle?.name ?? '未设'})</span>
+                    <span>{L(lang, '个人风格', 'Style')} ({activeStyle?.name ?? L(lang, '未设', 'None')})</span>
                   </label>
                 </div>
               </div>
@@ -524,14 +605,14 @@ export function AiStudioView() {
                 type="text"
                 value={briefTitle}
                 onChange={(e) => setBriefTitle(e.target.value)}
-                placeholder="母稿标题或核心主题"
+                placeholder={L(lang, '母稿标题或核心主题', 'Title or core topic')}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-sm font-medium"
               />
               <textarea
                 rows={5}
                 value={briefBody}
                 onChange={(e) => setBriefBody(e.target.value)}
-                placeholder="粘贴母稿正文，或写下原始素材、要点、数据与真实感受…"
+                placeholder={L(lang, '粘贴母稿正文，或写下原始素材、要点、数据与真实感受…', 'Paste your draft, notes, or key talking points…')}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs leading-relaxed"
               />
 
@@ -568,7 +649,7 @@ export function AiStudioView() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--danger)] text-white text-xs font-semibold"
                   >
                     <Square className="w-3.5 h-3.5" />
-                    <span>停止生成</span>
+                    <span>{L(lang, '停止生成', 'Stop')}</span>
                   </button>
                 ) : (
                   <button
@@ -577,7 +658,7 @@ export function AiStudioView() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>一键生成多平台版本</span>
+                    <span>{L(lang, '一键生成多平台版本', 'Generate Variants')}</span>
                   </button>
                 )}
               </div>
@@ -586,7 +667,7 @@ export function AiStudioView() {
             {activePackage && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold text-[var(--ink)]">适配结果</h2>
+                  <h2 className="text-sm font-semibold text-[var(--ink)]">{L(lang, '适配结果', 'Adapted Variants')}</h2>
                   <div className="flex items-center gap-2">
                     {activePackage.distributionId && (
                       <button
@@ -595,7 +676,7 @@ export function AiStudioView() {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--success)] text-white text-xs font-semibold"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>写回原分发任务</span>
+                        <span>{L(lang, '写回原分发任务', 'Apply to Original')}</span>
                       </button>
                     )}
                     <button
@@ -604,7 +685,7 @@ export function AiStudioView() {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
                     >
                       <FilePlus2 className="w-3.5 h-3.5" />
-                      <span>创建为新分发任务</span>
+                      <span>{L(lang, '创建为新分发任务', 'Create Dispatch')}</span>
                     </button>
                   </div>
                 </div>
@@ -621,22 +702,33 @@ export function AiStudioView() {
                           <span className="text-xs font-semibold">{v.accountLabel}</span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
                             {v.status === 'generating'
-                              ? '生成中…'
+                              ? L(lang, '生成中…', 'Streaming…')
                               : v.status === 'complete'
-                                ? '完成'
+                                ? L(lang, '完成', 'Done')
                                 : v.status === 'error'
-                                  ? '失败'
-                                  : '已中断'}
+                                  ? L(lang, '失败', 'Failed')
+                                  : L(lang, '已中断', 'Stopped')}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => void copyText(`${v.title}\n\n${v.body || v.rawOutput}`, v.accountLabel)}
-                          className="p-1 rounded hover:bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
-                          title="复制"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={v.status === 'generating'}
+                            onClick={() => void handleRetryVariant(v)}
+                            className="p-1 rounded hover:bg-[var(--bg-subtle)] disabled:opacity-35 text-[var(--ink-muted)]"
+                            title={L(lang, '重新生成该平台', 'Retry this platform')}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void copyText(`${v.title}\n\n${v.body || v.rawOutput}`, v.accountLabel)}
+                            className="p-1 rounded hover:bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
+                            title={L(lang, '复制', 'Copy')}
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       {v.error && (
@@ -692,7 +784,11 @@ export function AiStudioView() {
           <div className="max-w-3xl mx-auto space-y-4">
             <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] space-y-3">
               <div className="flex items-center gap-1.5 flex-wrap">
-                {['帮我起 5 个不标题党的点击率高标题', '把下面这段话去掉 AI 味、改得像真人聊天', '提炼成 3 条要点总结'].map((chip) => (
+                {[
+                  L(lang, '帮我起 5 个不标题党的高点击标题', 'Suggest 5 clear, high-CTR titles'),
+                  L(lang, '把下面这段话去掉 AI 味、改得像真人聊天', 'Rewrite naturally without AI clichés'),
+                  L(lang, '提炼成 3 条要点总结', 'Summarize into 3 crisp bullet points'),
+                ].map((chip) => (
                   <button
                     key={chip}
                     type="button"
@@ -707,7 +803,7 @@ export function AiStudioView() {
                 rows={5}
                 value={freePrompt}
                 onChange={(e) => setFreePrompt(e.target.value)}
-                placeholder="输入你的写作任务或贴入一段文字让 AI 润色…"
+                placeholder={L(lang, '输入你的写作任务或贴入一段文字让 AI 润色…', 'Enter your writing prompt or paste text to refine…')}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
               />
               <div className="flex justify-end gap-2">
@@ -721,7 +817,7 @@ export function AiStudioView() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--danger)] text-white text-xs font-semibold"
                   >
                     <Square className="w-3.5 h-3.5" />
-                    <span>停止</span>
+                    <span>{L(lang, '停止', 'Stop')}</span>
                   </button>
                 ) : (
                   <button
@@ -730,7 +826,7 @@ export function AiStudioView() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>发送生成</span>
+                    <span>{L(lang, '发送生成', 'Generate')}</span>
                   </button>
                 )}
               </div>
@@ -738,16 +834,32 @@ export function AiStudioView() {
 
             {freeOutput && (
               <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold">生成结果</span>
-                  <button
-                    type="button"
-                    onClick={() => void copyText(freeOutput, '生成文本')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border)] text-xs"
-                  >
-                    <Copy className="w-3 h-3" />
-                    <span>复制</span>
-                  </button>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-semibold">{L(lang, '生成结果', 'Output')}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstLine = freeOutput.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').trim() || ''
+                        openNewDistributionWithDraft({
+                          title: firstLine.slice(0, 50),
+                          body: freeOutput,
+                        })
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
+                    >
+                      <FilePlus2 className="w-3 h-3" />
+                      <span>{L(lang, '发送到新建分发', 'Send to New Dispatch')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(freeOutput, L(lang, '生成文本', 'Output'))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border)] text-xs"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>{L(lang, '复制', 'Copy')}</span>
+                    </button>
+                  </div>
                 </div>
                 <textarea
                   rows={10}
@@ -755,6 +867,30 @@ export function AiStudioView() {
                   onChange={(e) => setFreeOutput(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs leading-relaxed"
                 />
+              </div>
+            )}
+
+            {aiHistory.turns.length > 0 && (
+              <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] space-y-2">
+                <div className="text-xs font-semibold text-[var(--ink-muted)]">{L(lang, '最近生成记录', 'Recent Turns')}</div>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {aiHistory.turns.slice(0, 10).map((turn) => (
+                    <button
+                      key={turn.id}
+                      type="button"
+                      onClick={() => {
+                        setFreePrompt(turn.task)
+                        setFreeOutput(turn.output)
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-xs flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate font-medium">{turn.task}</span>
+                      <span className="text-[11px] text-[var(--ink-faint)] shrink-0">
+                        {turn.output.length} {L(lang, '字', 'chars')}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -765,8 +901,10 @@ export function AiStudioView() {
             <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-sm font-semibold">全局去 AI 味规则</h2>
-                  <p className="text-xs text-[var(--ink-muted)]">生成与平台适配时会自动注入这些约束。</p>
+                  <h2 className="text-sm font-semibold">{L(lang, '全局去 AI 味规则', 'Humanization Rules')}</h2>
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    {L(lang, '生成与平台适配时会自动注入这些约束。', 'Automatically injected into system prompts.')}
+                  </p>
                 </div>
                 <input
                   type="checkbox"
@@ -794,19 +932,19 @@ export function AiStudioView() {
             </div>
 
             <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] space-y-3">
-              <h2 className="text-sm font-semibold">个人写作风格样本</h2>
+              <h2 className="text-sm font-semibold">{L(lang, '个人写作风格样本', 'Personal Style Samples')}</h2>
               <input
                 type="text"
                 value={newStyleName}
                 onChange={(e) => setNewStyleName(e.target.value)}
-                placeholder="风格名称（如：冷峻短句风格 / 公众号周记口吻）"
+                placeholder={L(lang, '风格名称（如：冷峻短句风格 / 公众号周记口吻）', 'Style name')}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
               />
               <textarea
                 rows={4}
                 value={newStyleSample}
                 onChange={(e) => setNewStyleSample(e.target.value)}
-                placeholder="贴入 1-2 段你最满意的历史文章，模型会学习你的节奏而不是套用模板…"
+                placeholder={L(lang, '贴入 1-2 段你最满意的历史文章，模型会学习你的节奏而不是套用模板…', 'Paste 1-2 representative paragraphs of your writing…')}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
               />
               <button
@@ -815,7 +953,7 @@ export function AiStudioView() {
                 className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>保存风格样本</span>
+                <span>{L(lang, '保存风格样本', 'Save Style')}</span>
               </button>
 
               <div className="space-y-2 pt-2">
@@ -833,7 +971,7 @@ export function AiStudioView() {
                           aiConfig.activeStyleId === s.id ? 'bg-[var(--accent)] text-white' : 'border border-[var(--border)]'
                         }`}
                       >
-                        {aiConfig.activeStyleId === s.id ? '当前启用' : '启用'}
+                        {aiConfig.activeStyleId === s.id ? L(lang, '当前启用', 'Active') : L(lang, '启用', 'Use')}
                       </button>
                       <button
                         type="button"
@@ -858,21 +996,23 @@ export function AiStudioView() {
         {tab === 'skills' && (
           <div className="max-w-3xl mx-auto p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] space-y-4">
             <div>
-              <h2 className="text-sm font-semibold">Markdown 写作技能</h2>
-              <p className="text-xs text-[var(--ink-muted)]">把你常用的 Prompt 规范保存为可开关的技能模块。</p>
+              <h2 className="text-sm font-semibold">{L(lang, 'Markdown 写作技能', 'Writing Skills')}</h2>
+              <p className="text-xs text-[var(--ink-muted)]">
+                {L(lang, '把你常用的 Prompt 规范保存为可开关的技能模块。', 'Toggleable prompt rules injected when enabled.')}
+              </p>
             </div>
             <input
               type="text"
               value={newSkillName}
               onChange={(e) => setNewSkillName(e.target.value)}
-              placeholder="技能名称（如：小红书爆款结构检查）"
+              placeholder={L(lang, '技能名称（如：小红书爆款结构检查）', 'Skill name')}
               className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
             />
             <textarea
               rows={4}
               value={newSkillContent}
               onChange={(e) => setNewSkillContent(e.target.value)}
-              placeholder="输入规则或要求…"
+              placeholder={L(lang, '输入规则或要求…', 'Skill instructions…')}
               className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
             />
             <button
@@ -881,7 +1021,7 @@ export function AiStudioView() {
               className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>添加技能</span>
+              <span>{L(lang, '添加技能', 'Add Skill')}</span>
             </button>
 
             <div className="space-y-2 pt-2">

@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { platformPresets } from '@shared/catalog'
+import { formatBrowserLabel, L, t } from '@shared/i18n'
 import type { BrowserTarget, PlatformAccount } from '@shared/types'
 import { isSafeHttpUrl, isSafeProfileDirectory } from '@shared/validation'
 import { Modal } from '@renderer/components/Modal'
@@ -29,6 +30,7 @@ export function PlatformsView() {
     pushToast,
   } = useApp()
 
+  const lang = config.language
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<PlatformAccount | null>(null)
@@ -47,7 +49,7 @@ export function PlatformsView() {
     setEditing(null)
     setPresetFilter('')
     setPlatformPresetId(preset?.id)
-    setDisplayName(preset ? preset.nameZh : '')
+    setDisplayName(preset ? (lang === 'en' ? preset.name : preset.nameZh) : '')
     setDestinationUrl(preset ? preset.url : 'https://')
     setBrowserTarget('default')
     setProfileDirectoryName('')
@@ -80,15 +82,15 @@ export function PlatformsView() {
     const cleanProfile = profileDirectoryName.trim() || undefined
 
     if (!cleanName) {
-      setFormError('请填写账号显示名称。')
+      setFormError(L(lang, '请填写账号显示名称。', 'Display name is required.'))
       return
     }
     if (!isSafeHttpUrl(cleanUrl)) {
-      setFormError('请输入有效的 http:// 或 https:// 网址。')
+      setFormError(L(lang, '请输入有效的 http:// 或 https:// 网址。', 'Enter a valid http:// or https:// URL.'))
       return
     }
     if (!isSafeProfileDirectory(cleanProfile)) {
-      setFormError('配置文件目录名称须为 Default 或 Profile N（如 Profile 2）。')
+      setFormError(L(lang, '配置文件目录名称须为 Default 或 Profile N（如 Profile 2）。', 'Profile directory must be Default or Profile N.'))
       return
     }
 
@@ -125,7 +127,7 @@ export function PlatformsView() {
 
     const ok = await updateConfig({ ...config, accounts: nextAccounts })
     if (ok) {
-      pushToast({ message: editing ? '账号入口已更新' : '已添加平台账号', tone: 'success' })
+      pushToast({ message: editing ? L(lang, '账号入口已更新', 'Account updated') : L(lang, '已添加平台账号', 'Account added'), tone: 'success' })
       setModalOpen(false)
     }
   }
@@ -144,18 +146,18 @@ export function PlatformsView() {
     const copy: PlatformAccount = {
       ...account,
       id: `acc-${crypto.randomUUID().slice(0, 8)}`,
-      displayName: `${account.displayName} (副本)`,
+      displayName: `${account.displayName} (${L(lang, '副本', 'Copy')})`,
       order: config.accounts.length,
       createdAt: new Date().toISOString(),
     }
     const ok = await updateConfig({ ...config, accounts: [...config.accounts, copy] })
-    if (ok) pushToast({ message: `已复制「${account.displayName}」`, tone: 'success' })
+    if (ok) pushToast({ message: L(lang, `已复制「${account.displayName}」`, `Duplicated "${account.displayName}"`), tone: 'success' })
   }
 
   const deleteAccount = async (id: string) => {
     const next = config.accounts.filter((a) => a.id !== id).map((a, order) => ({ ...a, order }))
     await updateConfig({ ...config, accounts: next })
-    pushToast({ message: '已移除平台入口' })
+    pushToast({ message: L(lang, '已移除平台入口', 'Account removed') })
   }
 
   const filteredAccounts = useMemo(() => {
@@ -175,15 +177,20 @@ export function PlatformsView() {
   }, [presetFilter])
 
   const isMac = appInfo?.platform === 'macos'
+  const isWin = appInfo?.platform === 'windows'
 
   return (
     <div className="flex-1 h-full flex flex-col min-w-0 bg-[var(--bg-canvas)]">
-      <header className={`app-drag px-6 pb-4 border-b border-[var(--border)] bg-[var(--bg-surface)] ${isMac ? 'pt-7' : 'pt-4'}`}>
+      <header className={`app-drag px-6 pb-4 border-b border-[var(--border)] bg-[var(--bg-surface)] ${isMac ? 'pt-7' : isWin ? 'pt-10' : 'pt-4'}`}>
         <div className="flex items-center justify-between gap-4 app-no-drag mb-3">
           <div>
-            <h1 className="text-base font-semibold text-[var(--ink)]">平台与多账号隔离</h1>
+            <h1 className="text-base font-semibold text-[var(--ink)]">{t(lang, 'navPlatforms')}</h1>
             <p className="text-xs text-[var(--ink-muted)] mt-0.5">
-              同一平台可添加多个账号，并直接绑定本机 Chrome / Edge 配置文件实现登录会话隔离。
+              {L(
+                lang,
+                '同一平台可添加多个账号，并直接绑定本机 Chrome / Edge 配置文件实现登录会话隔离。',
+                'Add multiple accounts per platform and bind each to a dedicated Chromium profile.',
+              )}
             </p>
           </div>
 
@@ -192,12 +199,12 @@ export function PlatformsView() {
               type="button"
               onClick={async () => {
                 await refreshBrowsers()
-                pushToast({ message: '已重新扫描本机浏览器与配置文件', tone: 'success' })
+                pushToast({ message: L(lang, '已重新扫描本机浏览器与配置文件', 'Rescanned local browsers & profiles'), tone: 'success' })
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-xs font-medium text-[var(--ink-muted)]"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>刷新浏览器配置</span>
+              <span>{L(lang, '刷新浏览器配置', 'Refresh Browsers')}</span>
             </button>
             <button
               type="button"
@@ -206,7 +213,7 @@ export function PlatformsView() {
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>添加账号</span>
+              <span>{L(lang, '添加账号', 'Add Account')}</span>
             </button>
           </div>
         </div>
@@ -218,15 +225,17 @@ export function PlatformsView() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜索已配置账号或域名…"
+              placeholder={L(lang, '搜索已配置账号或域名…', 'Search accounts or domains…')}
               className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs text-[var(--ink)]"
             />
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-            <span className="text-[var(--ink-faint)]">本机已检测：</span>
+            <span className="text-[var(--ink-faint)]">{L(lang, '本机已检测：', 'Detected:')}</span>
             {detectedBrowsers.length === 0 ? (
-              <span className="px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-muted)]">仅系统默认浏览器</span>
+              <span className="px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+                {L(lang, '仅系统默认浏览器', 'System default only')}
+              </span>
             ) : (
               detectedBrowsers.map((b) => (
                 <span
@@ -234,7 +243,7 @@ export function PlatformsView() {
                   data-testid={`detected-browser-${b.id}`}
                   className="px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-muted)] font-medium"
                 >
-                  {b.label} ({b.profiles.length || 1} 配置)
+                  {b.label} ({b.profiles.length || 1} {L(lang, '配置', 'profiles')})
                 </span>
               ))
             )}
@@ -243,7 +252,6 @@ export function PlatformsView() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-6 space-y-8">
-        {/* Account Grid */}
         <section>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
             {filteredAccounts.map((acc, idx) => {
@@ -274,24 +282,22 @@ export function PlatformsView() {
                       className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white text-xs font-semibold transition-colors"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      <span>打开</span>
+                      <span>{L(lang, '打开', 'Open')}</span>
                     </button>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
                     <span className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-muted)] truncate">
-                      {acc.browserTarget === 'default'
-                        ? '默认浏览器'
-                        : `${acc.browserTarget}${acc.profileDirectoryName ? ` · ${acc.profileDirectoryName}` : ''}`}
+                      {formatBrowserLabel(acc.browserTarget, acc.profileDirectoryName, detectedBrowsers, lang)}
                     </span>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         disabled={idx === 0}
                         onClick={() => void moveAccount(idx, -1)}
                         className="p-1 rounded hover:bg-[var(--bg-subtle)] disabled:opacity-30 text-[var(--ink-muted)]"
-                        title="前移"
+                        title={L(lang, '前移', 'Move earlier')}
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />
                       </button>
@@ -300,7 +306,7 @@ export function PlatformsView() {
                         disabled={idx === config.accounts.length - 1}
                         onClick={() => void moveAccount(idx, 1)}
                         className="p-1 rounded hover:bg-[var(--bg-subtle)] disabled:opacity-30 text-[var(--ink-muted)]"
-                        title="后移"
+                        title={L(lang, '后移', 'Move later')}
                       >
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
@@ -308,7 +314,7 @@ export function PlatformsView() {
                         type="button"
                         onClick={() => openEditModal(acc)}
                         className="p-1 rounded hover:bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
-                        title="编辑"
+                        title={L(lang, '编辑', 'Edit')}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -316,7 +322,7 @@ export function PlatformsView() {
                         type="button"
                         onClick={() => void duplicateAccount(acc)}
                         className="p-1 rounded hover:bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
-                        title="复制为同平台第二个账号"
+                        title={L(lang, '复制为同平台第二个账号', 'Duplicate account')}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -324,7 +330,7 @@ export function PlatformsView() {
                         type="button"
                         onClick={() => void deleteAccount(acc.id)}
                         className="p-1 rounded hover:bg-[var(--danger-soft)] text-[var(--ink-muted)] hover:text-[var(--danger)]"
-                        title="删除"
+                        title={t(lang, 'delete')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -336,11 +342,10 @@ export function PlatformsView() {
           </div>
         </section>
 
-        {/* Quick Catalog */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-faint)]">
-              内置 34+ 平台快捷目录（点击添加）
+              {L(lang, '内置 34+ 平台快捷目录（点击添加）', 'Built-in 34+ Platform Catalog')}
             </h2>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -352,28 +357,46 @@ export function PlatformsView() {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--accent)] text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors"
               >
                 <PlatformIcon presetId={p.id} size={16} />
-                <span>{p.nameZh}</span>
+                <span>{lang === 'en' ? p.name : p.nameZh}</span>
               </button>
             ))}
           </div>
         </section>
       </div>
 
-      {/* Add / Edit Account Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? '编辑平台账号' : '添加平台账号'}
-        subtitle="支持同一个平台绑定不同的 Chrome / Edge 配置文件（如工作号、个人号）。"
+        title={editing ? L(lang, '编辑平台账号', 'Edit Account') : L(lang, '添加平台账号', 'Add Account')}
+        subtitle={L(lang, '支持同一个平台绑定不同的 Chrome / Edge 配置文件（如工作号、个人号）。', 'Bind different Chromium profiles to isolate logins per account.')}
         maxWidthClass="max-w-xl"
         footer={
           <>
             <button
               type="button"
+              onClick={() => {
+                if (!isSafeHttpUrl(destinationUrl)) {
+                  setFormError(L(lang, '请先输入有效的 HTTP(S) 网址再测试。', 'Enter a valid HTTP(S) URL first.'))
+                  return
+                }
+                void launchAccount({
+                  displayName: displayName || 'Test',
+                  destinationUrl: destinationUrl.trim(),
+                  browserTarget,
+                  profileDirectoryName: profileDirectoryName.trim() || undefined,
+                })
+              }}
+              className="mr-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-xs font-medium text-[var(--ink-muted)]"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>{L(lang, '测试打开', 'Test Open')}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setModalOpen(false)}
               className="px-4 py-2 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--ink-muted)]"
             >
-              取消
+              {t(lang, 'cancel')}
             </button>
             <button
               type="button"
@@ -381,7 +404,7 @@ export function PlatformsView() {
               onClick={() => void handleSaveAccount()}
               className="px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold"
             >
-              保存账号
+              {L(lang, '保存账号', 'Save Account')}
             </button>
           </>
         }
@@ -395,12 +418,12 @@ export function PlatformsView() {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-semibold text-[var(--ink-muted)]">选择平台预设（或自定义）</span>
+              <span className="text-xs font-semibold text-[var(--ink-muted)]">{L(lang, '选择平台预设（或自定义）', 'Platform Preset')}</span>
               <input
                 type="text"
                 value={presetFilter}
                 onChange={(e) => setPresetFilter(e.target.value)}
-                placeholder="筛选平台…"
+                placeholder={L(lang, '筛选平台…', 'Filter…')}
                 className="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] text-[11px]"
               />
             </div>
@@ -419,7 +442,7 @@ export function PlatformsView() {
                 }`}
               >
                 <Globe className="w-4 h-4 shrink-0" />
-                <span className="truncate">自定义链接</span>
+                <span className="truncate">{L(lang, '自定义链接', 'Custom URL')}</span>
               </button>
               {filteredPresets.map((p) => (
                 <button
@@ -428,7 +451,7 @@ export function PlatformsView() {
                   onClick={() => {
                     setPlatformPresetId(p.id)
                     if (!editing) {
-                      setDisplayName(p.nameZh)
+                      setDisplayName(lang === 'en' ? p.name : p.nameZh)
                       setDestinationUrl(p.url)
                     }
                   }}
@@ -439,7 +462,7 @@ export function PlatformsView() {
                   }`}
                 >
                   <PlatformIcon presetId={p.id} size={16} />
-                  <span className="truncate">{p.nameZh}</span>
+                  <span className="truncate">{lang === 'en' ? p.name : p.nameZh}</span>
                 </button>
               ))}
             </div>
@@ -447,18 +470,18 @@ export function PlatformsView() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">账号显示名称</label>
+              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '账号显示名称', 'Display Name')}</label>
               <input
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="例如：公众号 · 科技号"
+                placeholder={L(lang, '例如：公众号 · 科技号', 'e.g. Substack · Tech')}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">发布后台网址</label>
+              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '发布后台网址', 'Studio URL')}</label>
               <input
                 type="url"
                 value={destinationUrl}
@@ -471,7 +494,7 @@ export function PlatformsView() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">打开使用的浏览器</label>
+              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '打开使用的浏览器', 'Browser')}</label>
               <select
                 value={browserTarget}
                 onChange={(e) => {
@@ -481,21 +504,21 @@ export function PlatformsView() {
                 }}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
               >
-                <option value="default">系统默认浏览器</option>
-                <option value="chrome">Google Chrome {detectedBrowsers.some((b) => b.id === 'chrome') ? '(已安装)' : ''}</option>
-                <option value="edge">Microsoft Edge {detectedBrowsers.some((b) => b.id === 'edge') ? '(已安装)' : ''}</option>
-                <option value="brave">Brave {detectedBrowsers.some((b) => b.id === 'brave') ? '(已安装)' : ''}</option>
-                <option value="arc">Arc {detectedBrowsers.some((b) => b.id === 'arc') ? '(已安装)' : ''}</option>
+                <option value="default">{L(lang, '系统默认浏览器', 'System Default')}</option>
+                <option value="chrome">Google Chrome {detectedBrowsers.some((b) => b.id === 'chrome') ? L(lang, '(已安装)', '(Installed)') : ''}</option>
+                <option value="edge">Microsoft Edge {detectedBrowsers.some((b) => b.id === 'edge') ? L(lang, '(已安装)', '(Installed)') : ''}</option>
+                <option value="brave">Brave {detectedBrowsers.some((b) => b.id === 'brave') ? L(lang, '(已安装)', '(Installed)') : ''}</option>
+                <option value="arc">Arc {detectedBrowsers.some((b) => b.id === 'arc') ? L(lang, '(已安装)', '(Installed)') : ''}</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">浏览器配置文件 (Profile)</label>
+              <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">{L(lang, '浏览器配置文件 (Profile)', 'Browser Profile')}</label>
               {browserTarget === 'default' || browserTarget === 'arc' ? (
                 <input
                   type="text"
                   disabled
-                  value="无需指定配置文件"
+                  value={L(lang, '无需指定配置文件', 'Not applicable')}
                   className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--ink-faint)]"
                 />
               ) : selectedBrowserInfo && selectedBrowserInfo.profiles.length > 0 ? (
@@ -504,7 +527,7 @@ export function PlatformsView() {
                   onChange={(e) => setProfileDirectoryName(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
                 >
-                  <option value="">不指定（使用上次活跃窗口）</option>
+                  <option value="">{L(lang, '不指定（使用上次活跃窗口）', 'Default active window')}</option>
                   {selectedBrowserInfo.profiles.map((prof) => (
                     <option key={prof.directory} value={prof.directory}>
                       {prof.name} ({prof.directory})
@@ -516,7 +539,7 @@ export function PlatformsView() {
                   type="text"
                   value={profileDirectoryName}
                   onChange={(e) => setProfileDirectoryName(e.target.value)}
-                  placeholder="可选：Default 或 Profile 1"
+                  placeholder={L(lang, '可选：Default 或 Profile 1', 'Optional: Default or Profile 1')}
                   className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-xs"
                 />
               )}

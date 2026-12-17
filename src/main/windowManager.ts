@@ -73,7 +73,7 @@ export class WindowManager {
             titleBarOverlay: {
               color: '#F5F3EE',
               symbolColor: '#1C1917',
-              height: 38,
+              height: 36,
             },
           }),
       webPreferences: {
@@ -121,7 +121,7 @@ export class WindowManager {
       win.setTitleBarOverlay({
         color: isDark ? '#141311' : '#F5F3EE',
         symbolColor: isDark ? '#F2EFE9' : '#1C1917',
-        height: 38,
+        height: 36,
       })
     }
   }

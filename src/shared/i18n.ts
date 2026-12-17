@@ -1,4 +1,4 @@
-import type { Language } from './types'
+import type { BrowserTarget, DetectedBrowser, Language } from './types'
 
 const dict = {
   'zh-CN': {
@@ -93,4 +93,43 @@ export type I18nKey = keyof (typeof dict)['zh-CN']
 
 export function t(lang: Language, key: I18nKey): string {
   return dict[lang === 'en' ? 'en' : 'zh-CN'][key]
+}
+
+export function L(lang: Language, zh: string, en: string): string {
+  return lang === 'en' ? en : zh
+}
+
+const BROWSER_NAMES: Record<Exclude<BrowserTarget, 'default'>, string> = {
+  chrome: 'Google Chrome',
+  edge: 'Microsoft Edge',
+  brave: 'Brave',
+  arc: 'Arc',
+}
+
+export function formatBrowserLabel(
+  browserTarget: BrowserTarget,
+  profileDirectoryName: string | undefined,
+  detectedBrowsers: readonly DetectedBrowser[],
+  lang: Language = 'zh-CN',
+): string {
+  if (browserTarget === 'default') {
+    return L(lang, '系统默认浏览器', 'System Default Browser')
+  }
+  const browser = detectedBrowsers.find((b) => b.id === browserTarget)
+  const label = browser?.label ?? BROWSER_NAMES[browserTarget]
+  if (!profileDirectoryName) return label
+
+  const prof = browser?.profiles.find((p) => p.directory === profileDirectoryName)
+  if (prof && prof.name && prof.name !== profileDirectoryName) {
+    return `${label} · ${prof.name} (${profileDirectoryName})`
+  }
+  return `${label} · ${profileDirectoryName}`
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  const exp = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)))
+  const value = bytes / 1024 ** exp
+  return `${value >= 10 || exp === 0 ? Math.round(value) : value.toFixed(1)} ${units[exp]}`
 }

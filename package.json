@@ -1,6 +1,6 @@
 {
   "name": "creatordock",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "CreatorDock — Cross-platform desktop publishing & creator studio for macOS and Windows",
   "author": "CreatorDock contributors",
@@ -19,9 +19,7 @@
     "build:win": "pnpm build && electron-builder --win nsis --x64 --config electron-builder.yml --publish never"
   },
   "dependencies": {
-    "dompurify": "^3.2.5",
     "fflate": "^0.8.2",
-    "lucide-react": "^0.475.0",
     "marked": "^15.0.7"
   },
   "devDependencies": {
@@ -34,10 +32,12 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
+    "dompurify": "^3.2.5",
     "electron": "^35.1.2",
     "electron-builder": "^26.0.12",
     "electron-vite": "^3.1.0",
     "jsdom": "^26.0.0",
+    "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwindcss": "^4.0.14",

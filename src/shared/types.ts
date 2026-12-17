@@ -190,6 +190,18 @@ export interface AiHistory {
   draftBrief: string
 }
 
+export interface StorageStats {
+  totalBytes: number
+  mediaBytes: number
+  mediaCount: number
+  dataDir: string
+}
+
+export interface OrphanCleanupResult {
+  removedCount: number
+  freedBytes: number
+}
+
 export interface AppInfo {
   version: string
   platform: 'macos' | 'windows' | 'linux'
@@ -246,6 +258,7 @@ export interface LegacyImportPayload {
 
 export interface CreatorDockAPI {
   getAppInfo(): Promise<AppInfo>
+  getStorageStats(): Promise<StorageStats>
   openDataDir(): Promise<void>
   openExternal(url: string): Promise<void>
 
@@ -266,6 +279,7 @@ export interface CreatorDockAPI {
   saveMediaDataUrl(dataUrl: string): Promise<{ mediaId?: string; error?: string }>
   saveMediaToDisk(mediaId: string, suggestedName?: string): Promise<{ ok: boolean; filePath?: string; canceled?: boolean; error?: string }>
   deleteMedia(mediaId: string): Promise<void>
+  cleanupOrphanMedia(): Promise<OrphanCleanupResult>
 
   writeClipboardText(text: string): Promise<void>
   writeClipboardHtml(text: string, html: string): Promise<void>
