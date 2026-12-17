@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+:root {
+  --bg-paper: #f5f3ee;
+  --bg-paper-alt: #ece9e2;
+  --bg-card: #ffffff;
+  --bg-obsidian: #161513;
+  --bg-obsidian-card: #201e1b;
+  --border: #e2ddd3;
+  --border-dark: #2f2c27;
+  --ink: #1c1917;
+  --ink-muted: #57534e;
+  --ink-faint: #8a847c;
+  --accent: #c8522e;
+  --accent-hover: #b04524;
+  --accent-soft: #fbece7;
+  --success: #1e7f4e;
+  --success-soft: #e6f5ed;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-paper);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-paper);
+  color: var(--ink);
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.editorial-grid {
+  background-image:
+    linear-gradient(to right, rgba(28, 25, 23, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(28, 25, 23, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.window-shadow {
+  box-shadow:
+    0 24px 60px -18px rgba(28, 25, 23, 0.18),
+    0 6px 18px -6px rgba(28, 25, 23, 0.08);
+}
+
+.float-shadow {
+  box-shadow:
+    0 28px 64px -14px rgba(28, 25, 23, 0.28),
+    0 8px 24px -6px rgba(28, 25, 23, 0.12);
+}

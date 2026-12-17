@@ -34,7 +34,11 @@ pnpm build        # 构建生产包 (out/)
 pnpm test:e2e     # 运行 Playwright Electron 端到端测试
 pnpm build:mac    # 打包 macOS .app 与 .dmg (release/)
 pnpm build:win    # 在 Windows 上打包 NSIS 安装包 (.exe)
+pnpm site:dev     # 本地预览产品介绍推广网页 (http://127.0.0.1:4173)
+pnpm site:build   # 构建静态推广网页到 dist-site/
 ```
+
+产品介绍推广页源码位于 [site/](site/)，推送至 `main` 分支后可由 `.github/workflows/pages.yml` 自动部署到 GitHub Pages。
 
 ---
 
