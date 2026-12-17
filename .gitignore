@@ -1,10 +1,9 @@
 node_modules/
+out/
+release/
 dist/
-coverage/
-playwright-report/
+.DS_Store
 test-results/
-.vite/
-.superpowers/
+playwright-report/
 *.log
-src-tauri/target/
-src-tauri/gen/
+.vite/
